@@ -3292,6 +3292,33 @@ function renderEntryEvidence(e) {
   </div>`;
 }
 
+const KLINE_DIRECTION_COLOR = {"轉強": "#137333", "偏弱": "#b91c1c", "中性": "#64748b"};
+
+// K 線技術面佐證（日線＋週線）。只描述，不進排序、不改判定；回測與每日紀錄驗證前僅供參考。
+function renderKline(k, isEtf) {
+  if (!k || isEtf || !k.daily) return "";
+  const tf = (label, t) => t
+    ? `<span style="color:${KLINE_DIRECTION_COLOR[t.direction] || "#64748b"};font-weight:600;">${label}${escapeHtml(t.direction)}</span>`
+    : `<span style="color:#64748b;">${label}資料不足</span>`;
+  const detail = (label, t) => {
+    if (!t) return "";
+    const parts = [
+      asArray(t.signals).join("、"),
+      t.k != null && t.d != null ? `K ${Number(t.k).toFixed(0)}／D ${Number(t.d).toFixed(0)}` : null,
+      t.dif != null && t.macd_signal != null ? `DIF ${Number(t.dif).toFixed(2)}／訊號線 ${Number(t.macd_signal).toFixed(2)}` : null,
+      t.volume_ratio != null ? `量比 ${Number(t.volume_ratio).toFixed(2)}` : null,
+      t.support != null ? `近 20 根低點 ${Number(t.support).toFixed(2)}${t.support_gap_pct != null ? `（距 ${Number(t.support_gap_pct).toFixed(1)}%）` : ""}` : null,
+    ].filter(Boolean);
+    return `<div style="margin-top:2px;"><b>${label}</b>：${escapeHtml(parts.join("｜"))}</div>`;
+  };
+  return `<details style="font-size:12px;margin-top:6px;padding:5px 7px;background:#f8fafc;border:1px solid var(--line);border-radius:5px;">
+    <summary style="cursor:pointer;">K 線：${tf("日線", k.daily)}｜${tf("週線", k.weekly)}｜${escapeHtml(k.agreement || "—")}</summary>
+    ${k.hint ? `<div style="color:#1e3a8a;margin-top:2px;">→ ${escapeHtml(k.hint)}</div>` : ""}
+    ${detail("日線", k.daily)}${detail("週線", k.weekly)}
+    <div style="color:var(--muted);font-size:11px;margin-top:2px;">${escapeHtml(k.as_of || "")} 已收盤日 K 計算；週線含本週至今。技術面佐證，未進排序、未改判定（預測力驗證中）</div>
+  </details>`;
+}
+
 function renderDailyValuePanel() {
     const panel = $("dailyValuePanel"), status = $("dailyValueStatus");
     const data = dailyValueState;
@@ -3327,6 +3354,7 @@ function renderDailyValuePanel() {
       <p style="font-size:12px;color:var(--muted);margin:0;">${escapeHtml(tidyNumbers(asArray(item.reasons).slice(0, 2).join("；")) || "—")}</p>
       ${liveLine}
       ${renderEntryEvidence(item.entry_evidence)}
+      ${renderKline(item.kline, item.is_etf)}
       ${renderFundamentalWarnings(item)}
       ${provenanceLine(item)}
     </article>`;

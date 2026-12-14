@@ -195,6 +195,12 @@ def latest_official_close_date(symbols: list[str] | None = None) -> str | None:
 
 
 # ---------- 資料取得 ----------
+def _quote_value(quote: dict, key: str, i: int) -> float | None:
+    values = quote.get(key) or []
+    value = values[i] if i < len(values) else None
+    return float(value) if value is not None else None
+
+
 def _yahoo_history(symbol: str, days: int = 400) -> list[dict]:
     end = datetime.now() + timedelta(days=1)
     start = end - timedelta(days=days)
@@ -219,6 +225,8 @@ def _yahoo_history(symbol: str, days: int = 400) -> list[dict]:
                          timezone(timedelta(hours=8))).date().isoformat(),
                      "close": float(q["close"][i]),
                      "adj_close": float(adj[i]) if i < len(adj) and adj[i] is not None else float(q["close"][i]),
+                     # 開高低量供 K 線佐證（kline_signals）使用；缺值時該模組以收盤代替。
+                     **{key: _quote_value(q, key, i) for key in ("open", "high", "low", "volume")},
                      "source": "Yahoo Finance"})
     # Yahoo 會在台股開盤前就先建立當日 K 線，盤中也持續更新。若照單全收，
     # 系統會把「尚未收盤的當日價」當成收盤價寫進決策與凍結紀錄
@@ -583,6 +591,13 @@ def evaluate(symbol: str, fundamentals: dict, sector: str | None = None) -> dict
         "revenue_month": (f"{_last_mr.get('year')}-{int(_last_mr.get('month') or 0):02d}"
                           if _last_mr and _last_mr.get("year") else None),
     }
+
+    # K 線技術面佐證（日線＋週線）。只描述、不改判定；計算失敗不得影響評估本身。
+    try:
+        from company.model.kline_signals import analyze as _kline_analyze
+        out["kline"] = _kline_analyze(rows)
+    except Exception:  # noqa: BLE001
+        out["kline"] = None
 
     if is_etf:
         return _evaluate_etf_dca(out, rows)

@@ -118,6 +118,23 @@ def plain_summary(decision: str, valuation_zone: str, trend: str, turn: float | 
     return "財報或估值資料不完整：暫不判定。"
 
 
+def _kline_with_hint(kline, decision: str) -> dict | None:
+    if not isinstance(kline, dict) or not isinstance(kline.get("daily"), dict):
+        return None
+    from company.model.kline_signals import entry_hint
+
+    return {**kline, "hint": entry_hint(decision, kline), "validated": False}
+
+
+def _kline_brief(kline) -> dict:
+    if not isinstance(kline, dict) or not isinstance(kline.get("daily"), dict):
+        return {"kline_agreement": None, "kline_daily_score": None, "kline_weekly_score": None}
+    weekly = kline.get("weekly") if isinstance(kline.get("weekly"), dict) else {}
+    return {"kline_agreement": kline.get("agreement"),
+            "kline_daily_score": kline["daily"].get("score"),
+            "kline_weekly_score": weekly.get("score")}
+
+
 def _daily_item(result: dict, eligible_pool: bool) -> dict:
     # Classify only normalized numbers, before comparisons or formatting. This
     # creates a copy: reading a cached/historical artifact never rewrites it.
@@ -227,6 +244,10 @@ def _daily_item(result: dict, eligible_pool: bool) -> dict:
         "fundamental_trend": result.get("fundamental_trend") or {},
         # 逐項來源時間戳需一併帶到前端；_daily_item 是白名單式輸出，未列即遺失。
         "data_provenance": result.get("data_provenance") or {},
+        # K 線技術面佐證（shadow）：不進 rank_score、不改 decision，只附一句提示。
+        "kline": _kline_with_hint(result.get("kline"), decision),
+        # 精簡欄位存進每日紀錄，之後才能驗證技術面訊號有沒有預測力。
+        **_kline_brief(result.get("kline")),
     }
 
 
