@@ -664,3 +664,17 @@ input[type="range"] {
 .kline-chart-info { font-size: 11.5px; line-height: 1.6; color: #334155; min-height: 3.2em; font-variant-numeric: tabular-nums; }
 .kline-svg { width: 100%; height: auto; display: block; touch-action: pan-y; user-select: none; }
 .kline-chart-note { font-size: 11px; color: var(--muted); margin: 4px 0 0; line-height: 1.55; }
+
+.kline-quick-picks { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.kline-quick-picks:empty { display: none; }
+.kline-quick-picks button { padding: 3px 10px; font-size: 12px; border-radius: 999px; }
+
+.kline-tech { font-size: 12.5px; line-height: 1.6; background: #f8fafc; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; margin-bottom: 6px; color: #334155; }
+.kline-tech-head { margin-bottom: 2px; }
+.kline-pool { margin-top: 10px; }
+.kline-pool > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: #1e3a8a; }
+.kline-pool-filter { width: 100%; max-width: 320px; margin: 2px 0 6px; padding: 5px 8px; font-size: 12.5px; }
+.kline-pool-list .kline-chart-box > summary { display: flex; justify-content: space-between; gap: 8px; font-weight: 500; }
+.kline-pool-name { color: #0f172a; }
+.kline-pool-decision { color: var(--muted); font-size: 12px; }
+.kline-pool-row[hidden] { display: none; }

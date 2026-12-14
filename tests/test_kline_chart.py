@@ -117,3 +117,34 @@ class KlineChartEndpointTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_frontend_quick_picks_reachable_without_cards():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "web" / "index.html").read_text(encoding="utf-8")
+    js = (root / "web" / "app.js").read_text(encoding="utf-8")
+    assert 'id="klineQuickPicks"' in html
+    assert "function renderKlineQuickPicks" in js
+    # 持股快捷鍵要在「永豐庫存未驗證」提早結束之前產生，否則那時看不到任何 K 線入口。
+    body = js[js.index("async function renderMyHoldings"):]
+    assert body.index("renderKlineQuickPicks(pos)") < body.index("if (brokerPositionsEnabled && !brokerInventory)")
+
+
+def test_build_chart_includes_daily_weekly_agreement():
+    from company.model.kline_signals import agreement
+    chart = kline_chart.build_chart(_rows())
+    assert chart["agreement"] == agreement(chart["daily"]["summary"], chart["weekly"]["summary"])
+    assert kline_chart.build_chart(_rows(n=30))["agreement"] == "資料不足"
+
+
+def test_frontend_every_evaluated_stock_has_kline_with_analysis():
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[1] / "web" / "app.js").read_text(encoding="utf-8")
+    panel = js[js.index("function renderDailyValuePanel"):js.index("function renderFundamentalWarnings")]
+    # 評估池與候選數量、資料是否落後無關，一定會放進面板。
+    assert "${klinePoolBlock(data)}" in panel
+    pool = js[js.index("function klinePoolBlock"):js.index("function applyKlinePoolFilter")]
+    assert "data.evaluations" in pool and 'klineChartBlock(item.symbol, "pool"' in pool
+    # 展開時技術分析放在圖的上方。
+    assert "${klineTechAnalysis(data)}<div class=\"kline-chart-tabs\">" in js

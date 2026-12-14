@@ -13,6 +13,7 @@ from __future__ import annotations
 from .kline_signals import (
     KD_PERIOD,
     MACD_SLOW,
+    agreement,
     kd_series,
     macd_series,
     normalize,
@@ -86,7 +87,7 @@ def series(rows: list[dict], bars: int, *, weekly: bool = False) -> dict:
 
 def build_chart(raw_rows: list[dict], *, today: str | None = None,
                 daily_bars: int = DAILY_BARS, weekly_bars: int = WEEKLY_BARS) -> dict:
-    """回傳 {as_of, last_bar_partial, daily, weekly}。
+    """回傳 {as_of, last_bar_partial, daily, weekly, agreement}。
 
     today（台北日期字串）有給、且最後一根就是今天時，標記 last_bar_partial：
     那根可能是盤中暫定價，收盤後才定案；週線最後一根本來就是本週至今。
@@ -94,9 +95,13 @@ def build_chart(raw_rows: list[dict], *, today: str | None = None,
     rows = normalize(raw_rows)
     if not rows:
         return {"as_of": None, "last_bar_partial": False, "daily": {"bars": 0}, "weekly": {"bars": 0}}
+    daily = series(rows, daily_bars)
+    weekly = series(rows, weekly_bars, weekly=True)
     return {
         "as_of": rows[-1]["date"],
         "last_bar_partial": bool(today and rows[-1]["date"] == today),
-        "daily": series(rows, daily_bars),
-        "weekly": series(rows, weekly_bars, weekly=True),
+        "daily": daily,
+        "weekly": weekly,
+        # 日週一致性：與卡片上「K 線」描述同一套規則，只作技術面參考。
+        "agreement": agreement(daily.get("summary"), weekly.get("summary")),
     }

@@ -3407,15 +3407,66 @@ function renderDailyValuePanel() {
         母池 ${c.mother_pool || 0} 檔中，目前 ${c.quality_covered || 0} 檔具完整品質資料；其餘 ${c.not_yet_covered || 0} 檔不會假裝已完成基本面判定。
       </div>
       <h3 style="font-size:14px;margin:8px 0;">可分批研究（${picks.length}）</h3>
-      ${picks.length ? picks.map(card).join("") : `<p style="font-size:13px;color:var(--muted);">${data.freshness?.status !== "current" ? "分析資料尚未追平完整交易日，暫停買賣判定。" : asArray(data.evaluations).some(i => i.decision_context?.executable === false) ? "部分資料需重算或補齊；未驗證的標的不列買進候選。" : "目前沒有同時通過品質、估值與止跌條件的標的。"}</p>`}
+      ${picks.length ? picks.map(card).join("") : `<p style="font-size:13px;color:var(--muted);">${data.freshness?.status !== "current" ? "分析資料尚未追平完整交易日，暫停買賣判定，所以今天這裡沒有候選卡片。個股技術面可在下方「📈 每日評估池」點開，或用「📈 個股 K 線圖」輸入代號。" : asArray(data.evaluations).some(i => i.decision_context?.executable === false) ? "部分資料需重算或補齊；未驗證的標的不列買進候選。" : "目前沒有同時通過品質、估值與止跌條件的標的。"}</p>`}
       ${paused.length ? `<details open style="margin-top:8px;"><summary style="font-size:13px;font-weight:600;color:#b45309;">基本面待確認，暫緩新增（${paused.length}）</summary>${paused.map(card).join("")}</details>` : ""}
       ${waiting.length ? `<details style="margin-top:8px;"><summary style="cursor:pointer;font-size:13px;font-weight:600;">暫不追價／等待止跌／高風險（${waiting.length}）</summary><div style="margin-top:8px;">${waiting.map(card).join("")}</div></details>` : ""}
       ${tierBBlock}
+      ${klinePoolBlock(data)}
       ${etfs.length ? `<h3 style="font-size:14px;margin:14px 0 4px;">ETF 子軌（${etfs.length}）</h3>
         <p style="font-size:12px;color:var(--muted);margin:0 0 8px;">ETF 子軌採定期定額：每月固定投入，不依價位擇時；年線乖離只當市場位置參考。回測（2008–2026）顯示舊的百分位擇時規則落後定期定額，年線加權投入也未勝出。更多 ETF 見 <a href="/etf.html">ETF 研究室</a>。</p>
         ${etfs.map(card).join("")}` : ""}`;
+    applyKlinePoolFilter(panel);
     renderMyHoldings();
 }
+
+// 每日評估池：今天評估過的每一檔都能展開 K 線與技術分析，不受候選數量或資料是否落後影響。
+let klinePoolFilter = "";
+let klinePoolOpen = false;
+const KLINE_POOL_ORDER = ["可分批研究", "等待止跌"];
+function klinePoolBlock(data) {
+  const seen = new Set();
+  const items = asArray(data.evaluations).filter(item => {
+    const key = String(item.symbol || "").toUpperCase();
+    if (!isValidSymbol(item.symbol) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  if (!items.length) return "";
+  const rank = d => { const i = KLINE_POOL_ORDER.indexOf(d); return i < 0 ? KLINE_POOL_ORDER.length : i; };
+  items.sort((a, b) => Number(!!a.is_etf) - Number(!!b.is_etf) || rank(a.decision) - rank(b.decision)
+    || Number(b.rank_score || 0) - Number(a.rank_score || 0));
+  const row = item => {
+    const code = String(item.symbol).replace(/\.TWO?$/, "");
+    const label = `<span class="kline-pool-name">📈 ${escapeHtml(code)} ${escapeHtml(item.name || "")}</span>`
+      + `<span class="kline-pool-decision">${escapeHtml(item.decision || "—")}</span>`;
+    const hay = `${code} ${item.symbol} ${item.name || ""} ${item.decision || ""}`.toLowerCase();
+    return `<div class="kline-pool-row" data-search="${escapeHtml(hay)}">${klineChartBlock(item.symbol, "pool", null, label)}</div>`;
+  };
+  return `<details class="kline-pool" data-kline-pool ${klinePoolOpen ? "open" : ""}>
+      <summary>📈 每日評估池：全部 ${items.length} 檔都能點開看 K 線與技術分析</summary>
+      <p style="font-size:12px;color:var(--muted);margin:6px 0;">點任一檔展開日線／週線圖，上方同時列出技術分析結論。只作技術面參考，不改判定、不進排序。</p>
+      <input type="search" class="kline-pool-filter" data-kline-pool-filter placeholder="輸入代號、名稱或判定篩選" value="${escapeHtml(klinePoolFilter)}">
+      <div class="kline-pool-list">${items.map(row).join("")}</div>
+    </details>`;
+}
+
+function applyKlinePoolFilter(root = document) {
+  const q = klinePoolFilter.trim().toLowerCase();
+  root.querySelectorAll(".kline-pool-row").forEach(el => {
+    el.hidden = !!q && !String(el.dataset.search || "").includes(q);
+  });
+}
+
+document.addEventListener("input", ev => {
+  const el = ev.target;
+  if (!(el instanceof HTMLInputElement) || !el.hasAttribute("data-kline-pool-filter")) return;
+  klinePoolFilter = el.value;
+  applyKlinePoolFilter(el.closest(".kline-pool") || document);
+});
+document.addEventListener("toggle", ev => {
+  const el = ev.target;
+  if (el instanceof HTMLDetailsElement && el.hasAttribute("data-kline-pool")) klinePoolOpen = el.open;
+}, true);
 
 function renderFundamentalWarnings(item) {
   const f = item.fundamental_trend || {};
@@ -4269,6 +4320,7 @@ async function renderMyHoldings() {
   // 庫存或行情重畫不能把使用者正在清空／修改的手動草稿填回舊值。
   // 初次還原只在 bundle 完成初始化時執行一次。
   const pos = effectiveHoldings();
+  renderKlineQuickPicks(pos);
   if (brokerPositionsEnabled && !brokerInventory) {
     if (status) status.textContent = "永豐庫存未驗證";
     panel.textContent = "永豐庫存讀取未完成，不代表零庫存；暫停依其產生操作建議。其他券商手動持股仍保留。";
@@ -4687,11 +4739,11 @@ const klineChartCache = {};
 // 盤中報價會讓卡片重畫；記住哪些圖是打開的，重畫後保持打開（資料走快取，不會重抓）。
 const klineOpenBoxes = new Set();
 
-function klineChartBlock(symbol, ctx = "card", open = null) {
+function klineChartBlock(symbol, ctx = "card", open = null, labelHtml = null) {
   if (!isValidSymbol(symbol)) return "";
   const isOpen = open ?? klineOpenBoxes.has(`${ctx}:${String(symbol).toUpperCase()}`);
   return `<details class="kline-chart-box" data-symbol="${escapeHtml(symbol)}" data-ctx="${escapeHtml(ctx)}" ${isOpen ? "open" : ""}>
-    <summary>📈 看 K 線圖（日線／週線、均線、成交量、KD、MACD）</summary>
+    <summary>${labelHtml ?? "📈 看 K 線圖與技術分析（日線／週線、均線、成交量、KD、MACD）"}</summary>
     <div class="kline-chart-body"><p class="kline-chart-note">展開後讀取…</p></div>
   </details>`;
 }
@@ -4802,13 +4854,45 @@ function klineInfoLine(s, i) {
     + `<span style="color:${KLINE_MA_COLOR.ma5}">MA5 ${klineNum(s.ma5[i])}</span>　<span style="color:${KLINE_MA_COLOR.ma20}">MA20 ${klineNum(s.ma20[i])}</span>　<span style="color:${KLINE_MA_COLOR.ma60}">MA60 ${klineNum(s.ma60[i])}</span>　K ${klineNum(s.k[i], 0)}／D ${klineNum(s.d[i], 0)}　DIF ${klineNum(s.dif[i])}／訊號 ${klineNum(s.dea[i])}`;
 }
 
+// 展開時一併列出的技術分析結論：日線、週線各自的方向與訊號、日週一致性、價位相對均線。
+// 規則與卡片上「K 線」描述相同；只作技術面參考，不改判定、不進排序。
+function klineTechAnalysis(data) {
+  const d = data.daily || {}, w = data.weekly || {};
+  const dirHtml = sum => sum
+    ? `<b style="color:${KLINE_DIRECTION_COLOR[sum.direction] || "#64748b"};">${escapeHtml(sum.direction)}</b>${asArray(sum.signals).length ? `：${escapeHtml(asArray(sum.signals).join("、"))}` : ""}`
+    : "資料不足";
+  const pos = [];
+  const n = asArray(d.close).length;
+  if (n) {
+    const c = Number(d.close[n - 1]);
+    [["MA20", d.ma20], ["MA60", d.ma60]].forEach(([name, arr]) => {
+      const m = arr ? arr[n - 1] : null;
+      if (m == null || !Number.isFinite(Number(m)) || !Number(m)) return;
+      const gap = (c / Number(m) - 1) * 100;
+      pos.push(`${gap >= 0 ? "站上" : "低於"} ${name} ${Math.abs(gap).toFixed(1)}%`);
+    });
+    const k = d.k ? d.k[n - 1] : null;
+    if (k != null) pos.push(`K 值 ${Number(k).toFixed(0)}${Number(k) < 20 ? "（低檔）" : Number(k) > 80 ? "（高檔）" : ""}`);
+    const hist = d.hist ? d.hist[n - 1] : null;
+    if (hist != null) pos.push(`MACD 柱${Number(hist) >= 0 ? "紅" : "綠"}`);
+  }
+  const agree = data.agreement || "資料不足";
+  const agreeColor = agree.includes("同步轉強") ? "#137333" : agree.includes("同步偏弱") ? "#b91c1c" : "#334155";
+  return `<div class="kline-tech">
+      <div class="kline-tech-head">技術分析（資料到 ${escapeHtml(data.as_of || "—")}）：<b style="color:${agreeColor};">${escapeHtml(agree)}</b></div>
+      <div>日線：${dirHtml(d.summary)}</div>
+      <div>週線：${dirHtml(w.summary)}</div>
+      ${pos.length ? `<div>價位：${escapeHtml(pos.join("；"))}</div>` : ""}
+    </div>`;
+}
+
 function renderKlineChartInto(body, data, tf) {
   const s = data[tf];
-  if (!s || !s.bars || !s.date) { body.innerHTML = `<p class="kline-chart-note">${tf === "weekly" ? "週" : "日"}線資料不足。</p>`; return; }
+  if (!s || !s.bars || !s.date) { body.innerHTML = `${klineTechAnalysis(data)}<p class="kline-chart-note">${tf === "weekly" ? "週" : "日"}線資料不足。</p>`; return; }
   const sum = s.summary;
   const dir = sum ? `<span style="color:${KLINE_DIRECTION_COLOR[sum.direction] || "#64748b"};font-weight:600;">${escapeHtml(sum.direction)}</span>${asArray(sum.signals).length ? `：${escapeHtml(asArray(sum.signals).join("、"))}` : ""}` : "訊號資料不足";
   const partial = data.last_bar_partial && tf === "daily" ? "；今天這根是盤中暫定價，收盤後才定案" : "";
-  body.innerHTML = `<div class="kline-chart-tabs">
+  body.innerHTML = `${klineTechAnalysis(data)}<div class="kline-chart-tabs">
       <button type="button" data-tf="daily" class="${tf === "daily" ? "active" : ""}">日線（約半年）</button>
       <button type="button" data-tf="weekly" class="${tf === "weekly" ? "active" : ""}">週線（約兩年）</button>
       <span class="kline-chart-dir">${tf === "weekly" ? "週" : "日"}線目前：${dir}</span>
@@ -4858,6 +4942,50 @@ document.addEventListener("toggle", ev => {
   const key = `${box.dataset.ctx || "card"}:${String(box.dataset.symbol || "").toUpperCase()}`;
   if (box.open) { klineOpenBoxes.add(key); loadKlineChart(box); } else klineOpenBoxes.delete(key);
 }, true);
+
+// 一鍵看 K 線：持股（含上次可讀的永豐庫存）在前，再加今日候選／等待名單。
+// 今日資料落後時上方沒有候選卡片、永豐庫存未驗證時沒有持股卡片，這裡仍然能直接點。
+function klineQuickPickSymbols(holdings) {
+  const seen = new Set(), out = [];
+  const add = (symbol, name, kind) => {
+    const sym = String(symbol || "").trim().toUpperCase();
+    if (!/^[0-9A-Z]{2,10}(\.(TW|TWO))?$/.test(sym)) return;
+    const key = sym.replace(/\.TWO?$/, "");
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({symbol: sym, name: name || "", kind});
+  };
+  asArray(holdings).forEach(p => add(p.symbol, "", "holding"));
+  if (typeof brokerLastReadable !== "undefined" && brokerLastReadable) {
+    asArray(brokerLastReadable.positions).forEach(p => add(p.symbol, p.name, "holding"));
+  }
+  const daily = typeof dailyValueState !== "undefined" ? dailyValueState : null;
+  if (daily) {
+    asArray(daily.top_picks).forEach(i => add(i.symbol, i.name, "daily"));
+    asArray(daily.waiting_list).forEach(i => add(i.symbol, i.name, "daily"));
+  }
+  return out.slice(0, 16);
+}
+
+function renderKlineQuickPicks(holdings) {
+  const box = $("klineQuickPicks");
+  if (!box) return;
+  const picks = klineQuickPickSymbols(holdings);
+  if (!picks.length) { box.innerHTML = ""; return; }
+  const chip = p => `<button type="button" data-kline-pick="${escapeHtml(p.symbol)}" title="${p.kind === "holding" ? "持股" : "今日名單"}">${escapeHtml(p.symbol.replace(/\.TWO?$/, ""))}${p.name ? ` ${escapeHtml(p.name)}` : ""}</button>`;
+  const held = picks.filter(p => p.kind === "holding"), daily = picks.filter(p => p.kind !== "holding");
+  box.innerHTML = (held.length ? `<span>持股：</span>${held.map(chip).join("")}` : "")
+    + (daily.length ? `<span>今日名單：</span>${daily.map(chip).join("")}` : "");
+}
+
+document.addEventListener("click", ev => {
+  const btn = ev.target instanceof Element ? ev.target.closest("[data-kline-pick]") : null;
+  if (!btn) return;
+  const input = $("klineLookupInput");
+  if (!input) return;
+  input.value = btn.dataset.klinePick || "";
+  lookupKlineChart();
+});
 
 function lookupKlineChart() {
   const input = $("klineLookupInput"), panel = $("klineLookupPanel");
