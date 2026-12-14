@@ -110,3 +110,8 @@ def test_etf_page_share_change_is_integer_and_benchmark_placeholder():
     source = (ROOT / "web" / "etf.js").read_text(encoding="utf-8")
     assert "signedCount(change?.shares_change)" in source
     assert "benchmarkText(row.benchmark)" in source
+
+
+def test_tpex_index_name_is_kept():
+    data = [{"stockNo": f"009{i:02d}", "stockName": "x", "indexName": "Known index"} for i in range(20)]
+    assert etf_research.normalize_tpex({"data": data}, set())[0]["benchmark"] == "Known index"

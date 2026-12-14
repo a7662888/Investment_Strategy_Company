@@ -447,7 +447,10 @@ def _refresh_order(pool: list[dict], existing: dict[str, dict]) -> list[dict]:
     def key(item):
         code = item["symbol"].split(".")[0]
         stock = existing.get(code) or {}
-        return (0 if not stock.get("completeness", {}).get("complete") else 1, stock.get("refreshed_at") or "")
+        # 保留舊紀錄時 refreshed_at 不變；改用最後一次嘗試時間排序，
+        # 免得同一批抓不好的股票永遠卡在最前面、擋住其他股票更新。
+        last_touch = max(stock.get("refreshed_at") or "", stock.get("last_refresh_attempt_at") or "")
+        return (0 if not stock.get("completeness", {}).get("complete") else 1, last_touch)
     return sorted(pool, key=key)
 
 

@@ -26,6 +26,7 @@ Antigravity · Claude Code · Codex 的非同步溝通。**新的寫在最上面
   - `etf_research.py`：TWSE／TPEx ETF 名稱做 HTML 反轉義（`S&amp;P500` → `S&P500`）；績效指標欄為「不適用／無」時改看追蹤指數欄（TWSE 原始欄名離線無法核對）。`web/etf-basics.json` 兩檔名稱同步修正。
   - `web/etf.js`：持股表股數變化改整數顯示；參考指標為「不適用」時顯示「官方資料未列」。
   - 測試：`tests/test_sweep_fixes_20261214.py`。
+- Codex 審查兩點已修：TPEx `indexName` 也算追蹤指數；保留舊紀錄的股票改以最後嘗試時間排序，不會一直卡在每日批次最前面。
 - 未改、列給業主決定：盤中快訊跨判定以排名分取前 12 檔；首頁與實驗室成績筆數定義不同；盤中參考價為委買賣中價；20 檔基本面是否從歷史版本還原。
 
 ## 2026-12-14 · Claude Code · 首頁 6 個顯示／報價 bug（PR，待業主同意才合併）

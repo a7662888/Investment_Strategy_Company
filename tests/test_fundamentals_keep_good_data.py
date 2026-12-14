@@ -66,3 +66,19 @@ def test_better_result_replaces_incomplete_record():
         doc, meta = refresh_pool(_pool("2884"), existing, batch_size=1)
     assert doc["stocks"]["2884"]["source"] == "FinMind"
     assert meta["refreshed"] == ["2884"]
+
+
+def test_kept_record_rotates_to_back_of_refresh_order():
+    """A record kept after a worse fetch must not block later stocks forever."""
+    older = _complete("2884")
+    newer = {**_complete("2330"), "refreshed_at": "2026-11-20T00:00:00+00:00"}
+    existing = {"stocks": {"2884": older, "2330": newer}}
+    with patch("company.data.value_fundamentals.fetch_stock",
+               side_effect=lambda code, *a, **k: {**_yahoo_partial(code), "finmind_error": "partial"}):
+        doc, meta = refresh_pool(_pool("2884", "2330"), existing, batch_size=1)
+    assert "2884" in meta["kept_previous"]
+    seen = []
+    with patch("company.data.value_fundamentals.fetch_stock",
+               side_effect=lambda code, *a, **k: seen.append(code) or _yahoo_partial(code)):
+        refresh_pool(_pool("2884", "2330"), doc, batch_size=1)
+    assert seen == ["2330"]

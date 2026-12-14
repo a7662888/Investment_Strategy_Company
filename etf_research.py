@@ -175,7 +175,7 @@ def clean_name(value, fallback: str) -> str:
 
 def pick_benchmark(row: dict) -> str:
     """績效指標欄對指數型 ETF 常填「不適用」；那不是答案，要改看追蹤指數欄。"""
-    keys = ['績效指標中文名稱', '標的指數/追蹤指數名稱', '標的指數名稱', '追蹤指數名稱']
+    keys = ['績效指標中文名稱', '標的指數/追蹤指數名稱', '標的指數名稱', '追蹤指數名稱', 'indexName']
     keys += [k for k in row if '指數' in str(k) and k not in keys]
     for key in keys:
         value = html.unescape(str(row.get(key) or '')).strip()
