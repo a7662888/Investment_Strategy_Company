@@ -296,22 +296,27 @@ def analyze(rows: list[dict]) -> dict | None:
 
 
 def entry_hint(decision: str | None, kline: dict | None) -> str | None:
-    """把技術面翻成對現有判定的一句佐證。只描述、不改判定。"""
+    """把技術面翻成對現有判定的一句描述。只描述、不改判定，也不建議多等或提早買：
+
+    2026-12-14 母池 200 檔、2,452 次「跌破 MA20 與 MA60」事件回測（kline_backtest）
+    顯示，等 KD、MACD、日線轉強或日週同步轉強再買，平均都沒有勝過事件當天就買
+    （差 −0.0 到 −5.9 個百分點）。所以提示只說明 K 線現況。
+    """
     if not kline:
         return None
     agree = kline.get("agreement")
     daily = kline.get("daily") or {}
     if decision == "等待止跌":
         if agree == "日週同步轉強":
-            return "日線和週線同時出現轉強訊號：可列入優先觀察，但判定仍要等收盤站回均線"
+            return "日線和週線同時出現轉強訊號"
         if agree == "日線轉強、週線未跟上":
-            return "日線轉強但週線還沒跟上：常只是跌深反彈，繼續等"
+            return "日線轉強，週線還沒跟上"
         if agree == "日週同步偏弱" or daily.get("broke_prior_low"):
-            return "日線和週線都還偏弱：維持等待，不要接刀"
+            return "日線和週線都還偏弱"
         return None
     if decision == "可分批研究":
         if agree == "日週同步偏弱":
-            return "雖在買進區，但日週技術面同步偏弱：分批放慢，不急著買足"
+            return "在買進區，但日週技術面同步偏弱"
         if daily.get("broke_prior_low"):
-            return "雖在買進區，但收盤跌破前低：先看能否站回再加碼"
+            return "在買進區，但收盤跌破前低"
     return None

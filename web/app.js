@@ -3315,7 +3315,7 @@ function renderKline(k, isEtf) {
     <summary style="cursor:pointer;">K 線：${tf("日線", k.daily)}｜${tf("週線", k.weekly)}｜${escapeHtml(k.agreement || "—")}</summary>
     ${k.hint ? `<div style="color:#1e3a8a;margin-top:2px;">→ ${escapeHtml(k.hint)}</div>` : ""}
     ${detail("日線", k.daily)}${detail("週線", k.weekly)}
-    <div style="color:var(--muted);font-size:11px;margin-top:2px;">${escapeHtml(k.as_of || "")} 已收盤日 K 計算；週線含本週至今。技術面佐證，未進排序、未改判定（預測力驗證中）</div>
+    <div style="color:var(--muted);font-size:11px;margin-top:2px;">${escapeHtml(k.as_of || "")} 已收盤日 K 計算；週線含本週至今。只作描述，未進排序、未改判定。回測（2022–2026 母池 2,452 次跌破均線）：等 KD、MACD 或日週轉強再買，平均沒有勝過當天就買</div>
   </details>`;
 }
 

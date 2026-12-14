@@ -103,10 +103,10 @@ class TestKlineHints(unittest.TestCase):
         strong = {"agreement": "日週同步轉強", "daily": {"broke_prior_low": False}}
         weak = {"agreement": "日週同步偏弱", "daily": {"broke_prior_low": True}}
         bounce = {"agreement": "日線轉強、週線未跟上", "daily": {}}
-        self.assertIn("優先觀察", ks.entry_hint("等待止跌", strong))
-        self.assertIn("跌深反彈", ks.entry_hint("等待止跌", bounce))
-        self.assertIn("不要接刀", ks.entry_hint("等待止跌", weak))
-        self.assertIn("分批放慢", ks.entry_hint("可分批研究", weak))
+        self.assertIn("同時出現轉強", ks.entry_hint("等待止跌", strong))
+        self.assertIn("週線還沒跟上", ks.entry_hint("等待止跌", bounce))
+        self.assertIn("都還偏弱", ks.entry_hint("等待止跌", weak))
+        self.assertIn("同步偏弱", ks.entry_hint("可分批研究", weak))
         self.assertIsNone(ks.entry_hint("可分批研究", strong))
         self.assertIsNone(ks.entry_hint("等待更便宜", weak))
         self.assertIsNone(ks.entry_hint("等待止跌", None))
