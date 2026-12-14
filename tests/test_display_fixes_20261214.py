@@ -119,7 +119,7 @@ function capture(name) {
 }
 const ctx = {dailyValueState: null, asArray: v => Array.isArray(v) ? v : []};
 vm.createContext(ctx);
-for (const name of ["fmtPrice", "currentEvaluation", "dataQualityBadge"]) vm.runInContext(capture(name), ctx);
+for (const name of ["fmtPrice", "currentEvaluation", "dataQualityBadge", "premarketLabels"]) vm.runInContext(capture(name), ctx);
 assert.equal(ctx.fmtPrice(38.599998474121094), "38.60");
 assert.equal(ctx.fmtPrice(null), "—");
 // Missing data_quality must not render a green High badge.
@@ -130,6 +130,11 @@ ctx.dailyValueState = {evaluations: [{symbol: "2884.TW", decision: "資料不足
 const badge = ctx.dataQualityBadge({symbol: "2884.TW", data_quality: {valuation: "high"}});
 assert.match(badge, /今日不足/);
 assert.doesNotMatch(badge, /DQ: High/);
+// Premarket bucket label and decision must not repeat each other.
+assert.deepEqual([...ctx.premarketLabels("可分批研究", "可分批研究")], ["可分批研究"]);
+assert.deepEqual([...ctx.premarketLabels("等待止跌／觀察", "等待止跌")], ["等待止跌"]);
+assert.deepEqual([...ctx.premarketLabels("等待止跌／觀察", "續列觀察")], ["等待止跌／觀察", "續列觀察"]);
+assert.deepEqual([...ctx.premarketLabels("", "等待止跌")], ["等待止跌"]);
 console.log("ok");
 """
 
@@ -150,4 +155,4 @@ def test_ledger_chip_pillar_ignores_card_replacement_note():
 
 def test_premarket_label_deduplicated():
     source = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-    assert "new Set([w.bucket_label, w.decision].filter(Boolean))" in source
+    assert "premarketLabels(w.bucket_label, w.decision)" in source

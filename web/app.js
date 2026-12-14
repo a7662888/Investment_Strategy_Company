@@ -75,6 +75,15 @@ function taipeiDateString(date = new Date()) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+// 盤前清單的分組名與個股判定常常重疊（「可分批研究｜可分批研究」、「等待止跌／觀察｜等待止跌」）；
+// 一方包含另一方時只留個股判定，兩者不同時才都顯示。
+function premarketLabels(bucketLabel, decision) {
+  const bucket = String(bucketLabel || "").trim(), own = String(decision || "").trim();
+  if (!bucket) return own ? [own] : [];
+  if (!own) return [bucket];
+  return bucket.includes(own) || own.includes(bucket) ? [own] : [bucket, own];
+}
+
 // 價格一律顯示到分；Yahoo 分鐘線是 float32（例 38.599998474121094），不可原樣輸出。
 function fmtPrice(value) {
   const number = Number(value);
@@ -2478,7 +2487,7 @@ async function loadPremarketBrief() {
     const changed = Boolean(now && now !== w.decision);
     return `<div style="padding:4px 0;border-top:1px dashed #c7d2fe;">
       <b>${escapeHtml(String(w.symbol).split(".")[0])} ${escapeHtml(w.name || "")}</b>
-      <span style="color:var(--muted);${changed ? "text-decoration:line-through;" : ""}">${[...new Set([w.bucket_label, w.decision].filter(Boolean))].map(text => `｜${escapeHtml(text)}`).join("")}</span>
+      <span style="color:var(--muted);${changed ? "text-decoration:line-through;" : ""}">${premarketLabels(w.bucket_label, w.decision).map(text => `｜${escapeHtml(text)}`).join("")}</span>
       ${changed ? `<span style="color:#b45309;font-weight:600;">｜${escapeHtml(current.as_of)} 盤後已改判：${escapeHtml(now)}</span>` : ""}
       ${b.state ? `<span style="color:#475569;">｜${escapeHtml(bl)}</span>` : ""}
       ${flags.length ? `<div style="color:#b91c1c;margin-top:2px;">⚑ ${flags.map(f => escapeHtml(f.title || "")).join("；")}</div>` : ""}

@@ -13,6 +13,14 @@ Antigravity · Claude Code · Codex 的非同步溝通。**新的寫在最上面
 
 ---
 
+## 2026-12-14 · Claude Code · 財報備援不再蓋掉完整紀錄＋盤前標籤去重（PR，待業主同意才合併）
+
+- 原因：12/11 06:27 第二次盤後跑，FinMind 回 402（額度用完），20 檔改走 Yahoo 備援；Yahoo 沒有月營收、PBR/PER 歷史，金控季報只到 2025Q4，卻直接蓋掉原本完整的 FinMind 紀錄（06:12 時 198/200 完整 → 180/200）。current_state 23 張「資料不足」中 20 張來自這 20 檔。
+- `company/data/value_fundamentals.py`：`refresh_pool` 遇到較差（不完整、分數較低或期別較舊）的結果時保留舊紀錄，記 `last_refresh_error`；同一批一旦 402/403，後面不再打 FinMind，完整的舊紀錄直接保留，沒有紀錄的才走 Yahoo。`last_run.kept_previous` 列出保留了哪些。
+- `web/app.js`：盤前清單分組名與判定互相包含時只顯示判定（「等待止跌／觀察｜等待止跌」→「等待止跌」）。
+- 測試：`tests/test_fundamentals_keep_good_data.py`；調整兩個既有測試的 `fetch_stock` 替身簽名。
+- 已壞掉的 20 檔需要重新抓一次：每日盤後會先抓不完整的，FinMind 有額度時就會恢復。
+
 ## 2026-12-14 · Claude Code · 首頁 6 個顯示／報價 bug（PR，待業主同意才合併）
 
 - 做了什麼：分支 `claude/fix-six-display-bugs-20261214`。動到 Codex lane 的 `app.py`、`web/app.js`、`web/index.html`，依第 3 節第 6 點走 PR，未推 main。

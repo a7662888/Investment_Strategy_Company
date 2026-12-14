@@ -374,7 +374,9 @@ def fetch_stock_yahoo(code: str, name: str, finmind_error: str | None = None) ->
     return stock
 
 
-def fetch_stock(code: str, name: str, today: date | None = None) -> dict:
+def fetch_stock(code: str, name: str, today: date | None = None, use_finmind: bool = True) -> dict:
+    if not use_finmind:
+        return fetch_stock_yahoo(code, name, finmind_error="FinMind skipped: quota exhausted earlier in this run")
     today = today or date.today()
     end = today.isoformat()
     financial_start = (today - timedelta(days=365 * 4)).isoformat()
@@ -412,6 +414,35 @@ def load_fundamentals(prefer_remote: bool = True) -> tuple[dict, dict]:
     return (doc or {}), meta
 
 
+def _finmind_quota_hit(stock: dict) -> bool:
+    error = str(stock.get("finmind_error") or "")
+    return "HTTP Error 402" in error or "HTTP Error 403" in error or "quota exhausted" in error
+
+
+def _latest_period(stock: dict | None) -> str:
+    quarterly = (stock or {}).get("quarterly") or []
+    return max((q.get("period") or "" for q in quarterly), default="")
+
+
+def _keep_previous(previous: dict | None, fresh: dict) -> bool:
+    """True when a refresh result is worse than the record it would replace.
+
+    2026-12-11 實例：FinMind 回 402（額度用完）後改走 Yahoo，Yahoo 沒有月營收、
+    金控沒有 PBR 歷史，結果把 20 檔原本完整的 FinMind 紀錄蓋成不完整，
+    玉山金等因此顯示「資料不足」。較差的備援結果不能取代較好的舊紀錄。
+    """
+    if not previous:
+        return False
+    old_c = previous.get("completeness") or completeness(previous)
+    new_c = fresh.get("completeness") or completeness(fresh)
+    if new_c.get("complete"):
+        # 完整但期別較舊（例如 Yahoo 只到 2025Q4）也不取代較新的完整紀錄。
+        return bool(old_c.get("complete")) and _latest_period(fresh) < _latest_period(previous)
+    if old_c.get("complete"):
+        return True
+    return (new_c.get("score") or 0) < (old_c.get("score") or 0)
+
+
 def _refresh_order(pool: list[dict], existing: dict[str, dict]) -> list[dict]:
     def key(item):
         code = item["symbol"].split(".")[0]
@@ -428,14 +459,30 @@ def refresh_pool(pool: dict, existing_doc: dict | None = None, batch_size: int =
     selected = _refresh_order(pool_rows, stocks)
     if not force_all:
         selected = selected[:max(0, batch_size)]
-    refreshed, errors = [], {}
+    refreshed, errors, kept = [], {}, {}
+    finmind_available = True
     for row in selected:
         code = row["symbol"].split(".")[0]
+        previous = stocks.get(code)
+        if not finmind_available and (previous or {}).get("completeness", {}).get("complete"):
+            # 額度已用完：完整的舊紀錄留著等下次，不浪費請求、也不拿較差的備援蓋掉。
+            kept[code] = "FinMind 額度用完，保留原完整紀錄待下次更新"
+            continue
         try:
-            stocks[code] = fetch_stock(code, row.get("name") or code)
-            refreshed.append(code)
+            fresh = fetch_stock(code, row.get("name") or code, use_finmind=finmind_available)
         except Exception as exc:
             errors[code] = f"{type(exc).__name__}: {exc}"
+            continue
+        if _finmind_quota_hit(fresh):
+            finmind_available = False
+        if _keep_previous(previous, fresh):
+            reason = fresh.get("finmind_error") or f"{fresh.get('source')} 結果較不完整"
+            stocks[code] = {**previous, "last_refresh_attempt_at": fresh.get("refreshed_at"),
+                            "last_refresh_error": reason}
+            kept[code] = reason
+            continue
+        stocks[code] = fresh
+        refreshed.append(code)
     pool_codes = {row["symbol"].split(".")[0] for row in pool_rows}
     stocks = {code: stock for code, stock in stocks.items() if code in pool_codes}
     complete_count = sum(bool(stock.get("completeness", {}).get("complete")) for stock in stocks.values())
@@ -456,9 +503,9 @@ def refresh_pool(pool: dict, existing_doc: dict | None = None, batch_size: int =
             "full_cycle_business_days": math.ceil(len(pool_codes) / batch_size) if batch_size else None,
         },
         "stocks": stocks,
-        "last_run": {"refreshed": refreshed, "errors": errors},
+        "last_run": {"refreshed": refreshed, "errors": errors, "kept_previous": kept},
     }
-    return doc, {"refreshed": refreshed, "errors": errors, "coverage": doc["coverage"]}
+    return doc, {"refreshed": refreshed, "errors": errors, "kept_previous": kept, "coverage": doc["coverage"]}
 
 
 def save_fundamentals(doc: dict) -> dict:
