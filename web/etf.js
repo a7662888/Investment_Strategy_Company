@@ -11,6 +11,10 @@
   const pct = (n) => finite(n) ? `${fmt(n)}%` : 'NA';
   const feeText = (value) => finite(value) ? pct(value) : typeof value === 'string' && value.trim() ? value.trim() : 'NA · 待核對';
   const signed = (n, unit = '') => finite(n) ? `${n > 0 ? '+' : ''}${fmt(n)}${unit}` : 'NA';
+  // 股數／口數變化是整數，不可顯示成 -339,000.00。
+  const signedCount = (n) => finite(n) ? `${n > 0 ? '+' : ''}${count(n)}` : 'NA';
+  // 官方欄位填「不適用／無」不是指數名稱，改說未列。
+  const benchmarkText = (value) => { const t = String(value ?? '').trim(); return !t || ['不適用', '無', 'NA', 'N/A', '-', '—'].includes(t) ? '官方資料未列' : t; };
   const datumDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : 'NA';
   const clock = (value) => {
     if (value === null || value === undefined || value === '') return 'NA';
@@ -122,7 +126,7 @@
     const quote = state.quotes.get(row.code);
     const description = quoteDescription(quote);
     const grid = node('div', null, 'detail-grid');
-    append(grid, metric('分類研究方向', row.category || 'NA'), metric('上市日期', datumDate(row.listing_date)), metric('經理費（商品規格）', feeText(row.management_fee)), metric('保管費（商品規格）', feeText(row.custody_fee)), metric('參考指標 / 追蹤指數', row.benchmark || 'NA'), metric('發行受益權單位', count(row.units)), metric('最新取得市價（元）', description.invalid ? 'NA' : fmt(quote?.regularMarketPrice)), metric('官方含息總報酬', 'NA · 未串接'));
+    append(grid, metric('分類研究方向', row.category || 'NA'), metric('上市日期', datumDate(row.listing_date)), metric('經理費（商品規格）', feeText(row.management_fee)), metric('保管費（商品規格）', feeText(row.custody_fee)), metric('參考指標 / 追蹤指數', benchmarkText(row.benchmark)), metric('發行受益權單位', count(row.units)), metric('最新取得市價（元）', description.invalid ? 'NA' : fmt(quote?.regularMarketPrice)), metric('官方含息總報酬', 'NA · 未串接'));
     append(panel, grid, note(`基本資料基準日：${datumDate(row.basic_as_of)}；公告日：NA（來源未提供）。${row.fee_status || '費用未取得，請核對公開說明書。'} 行情：${description.time}，${description.text}。`, 'detail-note'));
     const dividend = officialDividend(row.code);
     if (dividend) {
@@ -253,7 +257,7 @@
       const holding = current.get(code);
       const change = changes.get(code);
       const label = append(node('td', `${code} ${holding?.name || change?.name || ''}`), node('small', holding?.asset_type === 'bond' ? '債券 · 面額' : holding?.quantity_unit || change?.quantity_unit || '數量單位 NA', 'subtext'));
-      append(body, append(node('tr'), label, node('td', holding ? pct(holding.weight_pct) : change?.change === '不再揭露' ? '0.00%（未列）' : 'NA', 'numeric'), node('td', pct(change?.previous_weight_pct), 'numeric'), node('td', signed(change?.weight_change_pp), `numeric ${changeClass(change?.weight_change_pp)}`), node('td', holding ? count(holding.shares) : 'NA（未列）', 'numeric'), node('td', signed(change?.shares_change), `numeric ${changeClass(change?.shares_change)}`), node('td', signed(change?.quantity_per_unit_change_pct, '%'), `numeric ${changeClass(change?.quantity_per_unit_change_pct)}`), node('td', change?.change || '前期資料不足')));
+      append(body, append(node('tr'), label, node('td', holding ? pct(holding.weight_pct) : change?.change === '不再揭露' ? '0.00%（未列）' : 'NA', 'numeric'), node('td', pct(change?.previous_weight_pct), 'numeric'), node('td', signed(change?.weight_change_pp), `numeric ${changeClass(change?.weight_change_pp)}`), node('td', holding ? count(holding.shares) : 'NA（未列）', 'numeric'), node('td', signedCount(change?.shares_change), `numeric ${changeClass(change?.shares_change)}`), node('td', signed(change?.quantity_per_unit_change_pct, '%'), `numeric ${changeClass(change?.quantity_per_unit_change_pct)}`), node('td', change?.change || '前期資料不足')));
     });
     append(table, caption, append(node('thead'), header), body);
     const wrapper = node('div', null, 'table-scroll panel');

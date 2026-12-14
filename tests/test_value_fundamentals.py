@@ -58,7 +58,7 @@ class ValueFundamentalsTests(unittest.TestCase):
         }
         with patch("company.data.value_fundamentals.fetch_stock", return_value=fetched) as mocked:
             doc, meta = refresh_pool(pool, existing, batch_size=1)
-        mocked.assert_called_once_with("2222", "B")
+        mocked.assert_called_once_with("2222", "B", use_finmind=True)
         self.assertEqual(set(doc["stocks"]), {"1111", "2222"})
         self.assertEqual(meta["coverage"]["present"], 2)
 

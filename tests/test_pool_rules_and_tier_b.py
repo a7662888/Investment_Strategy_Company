@@ -184,7 +184,7 @@ def test_fundamentals_fallback_uses_market_suffix_from_pool(monkeypatch):
     monkeypatch.setattr(value_fundamentals, "_yahoo_timeseries", lambda symbol, types, years=6: seen.append(symbol) or {})
     monkeypatch.setattr(value_fundamentals, "_yahoo_prices", lambda symbol, days=1300: [])
     monkeypatch.setattr(value_fundamentals, "fetch_stock",
-                        lambda code, name, today=None: value_fundamentals.fetch_stock_yahoo(code, name))
+                        lambda code, name, today=None, use_finmind=True: value_fundamentals.fetch_stock_yahoo(code, name))
     value_fundamentals.refresh_pool({"stocks": [{"symbol": "5347.TWO", "name": "世界"}]}, {}, batch_size=1)
     assert seen == ["5347.TWO"]
 

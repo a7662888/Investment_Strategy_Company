@@ -14,6 +14,21 @@ function pct(value) {
   return `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`;
 }
 
+// 價格一律顯示到分（例 78.40、394.00），與首頁一致。
+function labPrice(value) {
+  const number = Number(value);
+  return value == null || value === "" || !Number.isFinite(number) ? "—" : number.toFixed(2);
+}
+
+// 基本面覆蓋的分母是母池檔數，不是寫死的 100（母池已擴到 200 檔）。
+function fundamentalsDenominator(fundamentals, coverage) {
+  const fc = (fundamentals && fundamentals.coverage) || {};
+  const counted = Number(fc.present || 0) + Number(fc.missing || 0);
+  if (counted > 0) return counted;
+  const pool = Number((coverage || {}).mother_pool);
+  return Number.isFinite(pool) && pool > 0 ? pool : "—";
+}
+
 function statCard(label, value, note = "") {
   return `<div class="status-card"><span>${label}</span><strong>${value}</strong>${note ? `<small>${note}</small>` : ""}</div>`;
 }
@@ -93,7 +108,7 @@ async function loadStatus() {
     const picks = value.top_picks || [];
     $("valuePicks").innerHTML = picks.length ? picks.map(item => `<article class="candidate">
       <strong><span>${item.name || ""} ${item.symbol}</span><span>${item.decision || item.action || "—"}</span></strong>
-      <p>現價 ${item.price ?? "—"}｜${item.valuation_zone || "—"}｜${item.trend || "—"}｜排名分 ${item.rank_score ?? "—"}</p>
+      <p>現價 ${labPrice(item.price)}｜${item.valuation_zone || "—"}｜${item.trend || "—"}｜排名分 ${item.rank_score ?? "—"}</p>
       <p>${(item.reasons || []).join("；") || "—"}</p>
     </article>`).join("") : "<p>今天沒有同時通過品質、估值與時機條件的標的；保留現金也是決策。</p>";
 
@@ -118,9 +133,9 @@ async function loadStatus() {
       statCard("服務", health.ready ? "Ready" : "Not ready"),
       statCard("部署版本", (version.render_git_commit || "local").slice(0, 8), version.app_version || ""),
       statCard("Ledger", durable ? "Durable" : "非持久", ledger.storage?.source || "—"),
-      statCard("基本面", `${fundamentals.coverage?.complete ?? coverage.quality_covered ?? 0}/100`, fundamentals.load?.source || "—"),
+      statCard("基本面", `${fundamentals.coverage?.complete ?? coverage.quality_covered ?? 0}/${fundamentalsDenominator(fundamentals, coverage)}`, fundamentals.load?.source || "—"),
       statCard("價格快取", dataStatus.latest_cache_date || "線上來源", `${dataStatus.cache_files_count ?? 0} 個本機檔`),
-      statCard("狀態時間", new Date(dataStatus.timestamp || Date.now()).toLocaleString("zh-TW")),
+      statCard("狀態時間", new Date(dataStatus.timestamp || Date.now()).toLocaleString("zh-TW", {timeZone: "Asia/Taipei", hour12: false})),
     ].join("");
     const warnings = [...(health.warnings || []), ...(dataStatus.stale_alerts || [])];
     $("healthWarnings").innerHTML = warnings.length

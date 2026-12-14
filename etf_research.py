@@ -6,6 +6,7 @@ to official returns; daily portfolio changes are never called executed trades.
 from __future__ import annotations
 
 import copy
+import html
 import contextvars
 import io
 import http.cookiejar
@@ -163,16 +164,36 @@ def cached(key, seconds, producer):
         return copy.deepcopy(result)
 
 
+BENCHMARK_PLACEHOLDERS = {'', '不適用', '無', 'N/A', 'NA', '-', '—'}
+
+
+def clean_name(value, fallback: str) -> str:
+    """官方資料偶有 HTML 轉義的名稱（例：元大S&amp;P500），統一還原成一般文字。"""
+    text = html.unescape(str(value or '')).strip()
+    return text or fallback
+
+
+def pick_benchmark(row: dict) -> str:
+    """績效指標欄對指數型 ETF 常填「不適用」；那不是答案，要改看追蹤指數欄。"""
+    keys = ['績效指標中文名稱', '標的指數/追蹤指數名稱', '標的指數名稱', '追蹤指數名稱', 'indexName']
+    keys += [k for k in row if '指數' in str(k) and k not in keys]
+    for key in keys:
+        value = html.unescape(str(row.get(key) or '')).strip()
+        if value not in BENCHMARK_PLACEHOLDERS:
+            return value
+    return '未揭露'
+
+
 def normalize_basic(row: dict) -> dict | None:
     code = str(row.get('基金代號', '')).strip()
     if not re.fullmatch(r'00\d{2,4}[ABD]?', code):
         return None
     fund_type = str(row.get('基金類型') or '')
     return {
-        'code': code, 'name': str(row.get('基金簡稱') or code),
+        'code': code, 'name': clean_name(row.get('基金簡稱'), code),
         'fund_type': fund_type, 'active': '主動式' in fund_type,
         'market': 'bond' if '債券' in fund_type or code.endswith(('B', 'D')) else ('global' if '國外' in fund_type or '境外' in fund_type or row.get('是否包含國外成分股') == '是' else 'tw'),
-        'benchmark': str(row.get('績效指標中文名稱') or row.get('標的指數/追蹤指數名稱') or '未揭露'),
+        'benchmark': pick_benchmark(row),
         'listing_date': date_iso(row.get('上市日期')),
         'units': number(row.get('發行單位數/轉換數')),
         'basic_as_of': date_iso(row.get('出表日期')),
@@ -226,8 +247,8 @@ def normalize_tpex(raw: dict, active_codes: set[str]) -> list[dict]:
         code = str(item.get('stockNo') or '').strip()
         if not re.fullmatch(r'00\d{2,4}[ABD]?', code):
             continue
-        name = str(item.get('stockName') or code)
-        rows.append({'code': code, 'name': name, 'active': code in active_codes, 'market': 'bond' if code.endswith(('B', 'D')) else 'global', 'fund_type': '上櫃主動式ETF' if code in active_codes else '上櫃原型ETF', 'listing_date': date_iso(item.get('listingDate')), 'benchmark': str(item.get('indexName') or '未揭露'), 'units': None, 'basic_as_of': None, 'basic_source': TPEX_URL, 'basic_fetched_at': now_iso(), 'official_url': 'https://www.tpex.org.tw/www/zh-tw/ETF/detail?type=active&code=' + code + '&response=json' if code in active_codes else 'https://info.tpex.org.tw/zh-tw/etf', 'plain': True, 'trading_market': 'TPEx', 'quote_symbol': code + '.TWO', 'yahoo_url': 'https://tw.stock.yahoo.com/quote/' + code + '.TWO', 'issuer': str(item.get('issuer') or '')})
+        name = clean_name(item.get('stockName'), code)
+        rows.append({'code': code, 'name': name, 'active': code in active_codes, 'market': 'bond' if code.endswith(('B', 'D')) else 'global', 'fund_type': '上櫃主動式ETF' if code in active_codes else '上櫃原型ETF', 'listing_date': date_iso(item.get('listingDate')), 'benchmark': pick_benchmark({'indexName': item.get('indexName')}), 'units': None, 'basic_as_of': None, 'basic_source': TPEX_URL, 'basic_fetched_at': now_iso(), 'official_url': 'https://www.tpex.org.tw/www/zh-tw/ETF/detail?type=active&code=' + code + '&response=json' if code in active_codes else 'https://info.tpex.org.tw/zh-tw/etf', 'plain': True, 'trading_market': 'TPEx', 'quote_symbol': code + '.TWO', 'yahoo_url': 'https://tw.stock.yahoo.com/quote/' + code + '.TWO', 'issuer': str(item.get('issuer') or '')})
     if len(rows) < 20:
         raise ValueError('incomplete TPEx ETF catalog')
     return rows
