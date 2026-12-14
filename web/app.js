@@ -3407,7 +3407,7 @@ function renderDailyValuePanel() {
         母池 ${c.mother_pool || 0} 檔中，目前 ${c.quality_covered || 0} 檔具完整品質資料；其餘 ${c.not_yet_covered || 0} 檔不會假裝已完成基本面判定。
       </div>
       <h3 style="font-size:14px;margin:8px 0;">可分批研究（${picks.length}）</h3>
-      ${picks.length ? picks.map(card).join("") : `<p style="font-size:13px;color:var(--muted);">${data.freshness?.status !== "current" ? "分析資料尚未追平完整交易日，暫停買賣判定。" : asArray(data.evaluations).some(i => i.decision_context?.executable === false) ? "部分資料需重算或補齊；未驗證的標的不列買進候選。" : "目前沒有同時通過品質、估值與止跌條件的標的。"}</p>`}
+      ${picks.length ? picks.map(card).join("") : `<p style="font-size:13px;color:var(--muted);">${data.freshness?.status !== "current" ? "分析資料尚未追平完整交易日，暫停買賣判定，所以今天這裡沒有候選卡片。想看個股技術面，可用下方「📈 個股 K 線圖」輸入代號或點代號。" : asArray(data.evaluations).some(i => i.decision_context?.executable === false) ? "部分資料需重算或補齊；未驗證的標的不列買進候選。" : "目前沒有同時通過品質、估值與止跌條件的標的。"}</p>`}
       ${paused.length ? `<details open style="margin-top:8px;"><summary style="font-size:13px;font-weight:600;color:#b45309;">基本面待確認，暫緩新增（${paused.length}）</summary>${paused.map(card).join("")}</details>` : ""}
       ${waiting.length ? `<details style="margin-top:8px;"><summary style="cursor:pointer;font-size:13px;font-weight:600;">暫不追價／等待止跌／高風險（${waiting.length}）</summary><div style="margin-top:8px;">${waiting.map(card).join("")}</div></details>` : ""}
       ${tierBBlock}
@@ -4269,6 +4269,7 @@ async function renderMyHoldings() {
   // 庫存或行情重畫不能把使用者正在清空／修改的手動草稿填回舊值。
   // 初次還原只在 bundle 完成初始化時執行一次。
   const pos = effectiveHoldings();
+  renderKlineQuickPicks(pos);
   if (brokerPositionsEnabled && !brokerInventory) {
     if (status) status.textContent = "永豐庫存未驗證";
     panel.textContent = "永豐庫存讀取未完成，不代表零庫存；暫停依其產生操作建議。其他券商手動持股仍保留。";
@@ -4858,6 +4859,50 @@ document.addEventListener("toggle", ev => {
   const key = `${box.dataset.ctx || "card"}:${String(box.dataset.symbol || "").toUpperCase()}`;
   if (box.open) { klineOpenBoxes.add(key); loadKlineChart(box); } else klineOpenBoxes.delete(key);
 }, true);
+
+// 一鍵看 K 線：持股（含上次可讀的永豐庫存）在前，再加今日候選／等待名單。
+// 今日資料落後時上方沒有候選卡片、永豐庫存未驗證時沒有持股卡片，這裡仍然能直接點。
+function klineQuickPickSymbols(holdings) {
+  const seen = new Set(), out = [];
+  const add = (symbol, name, kind) => {
+    const sym = String(symbol || "").trim().toUpperCase();
+    if (!/^[0-9A-Z]{2,10}(\.(TW|TWO))?$/.test(sym)) return;
+    const key = sym.replace(/\.TWO?$/, "");
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({symbol: sym, name: name || "", kind});
+  };
+  asArray(holdings).forEach(p => add(p.symbol, "", "holding"));
+  if (typeof brokerLastReadable !== "undefined" && brokerLastReadable) {
+    asArray(brokerLastReadable.positions).forEach(p => add(p.symbol, p.name, "holding"));
+  }
+  const daily = typeof dailyValueState !== "undefined" ? dailyValueState : null;
+  if (daily) {
+    asArray(daily.top_picks).forEach(i => add(i.symbol, i.name, "daily"));
+    asArray(daily.waiting_list).forEach(i => add(i.symbol, i.name, "daily"));
+  }
+  return out.slice(0, 16);
+}
+
+function renderKlineQuickPicks(holdings) {
+  const box = $("klineQuickPicks");
+  if (!box) return;
+  const picks = klineQuickPickSymbols(holdings);
+  if (!picks.length) { box.innerHTML = ""; return; }
+  const chip = p => `<button type="button" data-kline-pick="${escapeHtml(p.symbol)}" title="${p.kind === "holding" ? "持股" : "今日名單"}">${escapeHtml(p.symbol.replace(/\.TWO?$/, ""))}${p.name ? ` ${escapeHtml(p.name)}` : ""}</button>`;
+  const held = picks.filter(p => p.kind === "holding"), daily = picks.filter(p => p.kind !== "holding");
+  box.innerHTML = (held.length ? `<span>持股：</span>${held.map(chip).join("")}` : "")
+    + (daily.length ? `<span>今日名單：</span>${daily.map(chip).join("")}` : "");
+}
+
+document.addEventListener("click", ev => {
+  const btn = ev.target instanceof Element ? ev.target.closest("[data-kline-pick]") : null;
+  if (!btn) return;
+  const input = $("klineLookupInput");
+  if (!input) return;
+  input.value = btn.dataset.klinePick || "";
+  lookupKlineChart();
+});
 
 function lookupKlineChart() {
   const input = $("klineLookupInput"), panel = $("klineLookupPanel");

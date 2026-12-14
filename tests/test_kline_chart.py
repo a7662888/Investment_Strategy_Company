@@ -117,3 +117,15 @@ class KlineChartEndpointTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_frontend_quick_picks_reachable_without_cards():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "web" / "index.html").read_text(encoding="utf-8")
+    js = (root / "web" / "app.js").read_text(encoding="utf-8")
+    assert 'id="klineQuickPicks"' in html
+    assert "function renderKlineQuickPicks" in js
+    # 持股快捷鍵要在「永豐庫存未驗證」提早結束之前產生，否則那時看不到任何 K 線入口。
+    body = js[js.index("async function renderMyHoldings"):]
+    assert body.index("renderKlineQuickPicks(pos)") < body.index("if (brokerPositionsEnabled && !brokerInventory)")
