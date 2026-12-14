@@ -1,0 +1,38 @@
+name: K-line Entry Backtest
+run-name: K-line entry timing backtest
+
+# 研究用：只讀公開日 K，不需金鑰、不寫任何資料庫。結果在 Actions 摘要與 artifact。
+on:
+  workflow_dispatch:
+    inputs:
+      years:
+        description: Years of daily history
+        default: "6"
+  pull_request:
+    branches: [main]
+    paths:
+      - "company/model/kline_signals.py"
+      - "company/model/kline_backtest.py"
+      - "run_kline_backtest.py"
+      - ".github/workflows/kline-backtest.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run backtest on the mother pool
+        env:
+          YEARS: ${{ inputs.years || '6' }}
+        run: python run_kline_backtest.py --years "$YEARS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kline-backtest
+          path: reports/kline_backtest/

@@ -43,6 +43,8 @@ _ITEM_FIELDS = (
     "quality_missing",
     # B 級並行判定：存進每日紀錄，之後才能與正式名單比較（放寬門檻是否有用）。
     "quality_tier", "relaxed_decision", "tier_b_basis",
+    # K 線技術面佐證（shadow）：存精簡分數，供日後以 outcome 驗證預測力。
+    "kline_agreement", "kline_daily_score", "kline_weekly_score",
 )
 _PROVENANCE_FIELDS = ("price_date", "price_source", "financials_period", "revenue_month")
 
