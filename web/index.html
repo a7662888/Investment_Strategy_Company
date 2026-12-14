@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>一人投資策略公司 · 價值大腦</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/styles.css?v=20261113-picks">
+  <link rel="stylesheet" href="/styles.css?v=20261214-kchart">
 </head>
 <body>
   <main class="shell">
@@ -203,6 +203,20 @@
       <div id="dailyValuePanel"><p style="color:var(--muted); font-size:13px;">正在讀取每日選股結果…</p></div>
     </section>
 
+    <!-- 個股 K 線圖：任一台股代號的日線／週線 K 棒、均線、量、KD、MACD。只畫圖，不改判定。 -->
+    <section class="panel" id="klineLookupSection" style="border:1px solid var(--line);">
+      <div class="sectionHead">
+        <h2 style="margin:0; display:flex; align-items:center; gap:8px;"><span>📈</span> 個股 K 線圖</h2>
+        <span class="pill" style="font-size:12px;">技術面參考 · 不改判定</span>
+      </div>
+      <p style="font-size:12.5px; color:var(--muted); margin:6px 0 8px;">輸入代號看日線、週線 K 棒，以及均線、成交量、KD、MACD。持股和上方每檔候選的卡片裡也有「看 K 線圖」可以直接展開。</p>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <input id="klineLookupInput" type="text" inputmode="text" autocomplete="off" placeholder="例：2330 或 6488.TWO" style="flex:1; min-width:160px;">
+        <button id="klineLookupButton" type="button" class="primary" style="padding:7px 16px;">看 K 線</button>
+      </div>
+      <div id="klineLookupPanel" style="margin-top:8px;"></div>
+    </section>
+
     <!-- ETF 研究候選與停扣檢查：每日盤後批次（run_etf_metrics.py） -->
     <section class="panel" id="etfScreenSection" style="border:2px solid #7c3aed; background:rgba(124,58,237,0.02); display:none;">
       <div class="sectionHead">
@@ -382,6 +396,6 @@
     }
   </style>
 
-  <script src="/app.js?v=20261113-picks" charset="utf-8"></script>
+  <script src="/app.js?v=20261214-kchart" charset="utf-8"></script>
 </body>
 </html>
