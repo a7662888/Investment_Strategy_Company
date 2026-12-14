@@ -565,7 +565,7 @@
     },
     {
       "code": "00646",
-      "name": "元大S&amp;P500",
+      "name": "元大S&P500",
       "fund_type": "國外成分證券指數股票型基金",
       "active": false,
       "market": "global",
@@ -2112,7 +2112,7 @@
     },
     {
       "code": "00924",
-      "name": "復華S&amp;P500成長",
+      "name": "復華S&P500成長",
       "fund_type": "國外成分證券指數股票型基金",
       "active": false,
       "market": "global",

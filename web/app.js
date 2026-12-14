@@ -3739,9 +3739,9 @@ function renderLedger(filterType) {
     let entryRange = "—";
     if (s.entry_range) {
       if (Array.isArray(s.entry_range)) {
-        entryRange = `${s.entry_range[0]} - ${s.entry_range[1]}`;
+        entryRange = `${fmtPrice(s.entry_range[0])} - ${fmtPrice(s.entry_range[1])}`;
       } else {
-        entryRange = s.entry_range;
+        entryRange = escapeHtml(String(s.entry_range));
       }
     }
     
@@ -3898,18 +3898,23 @@ function freshnessBadge(signal) {
   if (Array.isArray(er) && er.length === 2 && Number(er[1])) {
     const hi = Number(er[1]), lo = Number(er[0]);
     if (cur > hi) {
+      // 凍結當下價格就已在區間之上（例：凍結價 93.10、區間 76.13–82.35），
+      // 不是「後來漲過頭」，不能說區間「已過時」。
+      const headline = ref > hi
+        ? `本卡凍結時價格已在區間之上`
+        : `凍結區間已過時`;
       return `<div style="margin:6px 0;padding:7px 9px;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;font-size:12px;color:#b91c1c;">
-        ⚠️ <b>凍結區間已過時</b>：最新報價 <b>${fmtPrice(cur)}</b> 已高於歷史區間上緣 ${hi}${driftTxt}。
+        ⚠️ <b>${headline}</b>：最新報價 <b>${fmtPrice(cur)}</b> 高於歷史區間上緣 ${fmtPrice(hi)}${driftTxt}。
         舊區間不可作為今日進場依據；請以上方「今日判定」為準。本卡為 ${signal.data_cutoff} 的凍結紀錄，保留供成績驗證用。</div>`;
     }
     if (cur < lo) {
       return `<div style="margin:6px 0;padding:7px 9px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;font-size:12px;color:#1e3a8a;">
-        📉 最新報價 <b>${fmtPrice(cur)}</b> 已跌破區間下緣 ${lo}${driftTxt}。比凍結時更便宜，但請先確認「失效條件」未被觸發。</div>`;
+        📉 最新報價 <b>${fmtPrice(cur)}</b> 已跌破區間下緣 ${fmtPrice(lo)}${driftTxt}。比凍結時更便宜，但請先確認「失效條件」未被觸發。</div>`;
     }
     // 不可寫「✅ 仍在買進區間」：那個區間是凍結當時的值，而該檔今日可能已被
     // 品質硬篩排除。綠勾＋現在式會讓一張歷史 watch 卡看起來像今天的買進建議。
     return `<div style="margin:6px 0;padding:7px 9px;background:#f8fafc;border:1px solid var(--line);border-radius:6px;font-size:12px;color:#334155;">
-      最新報價 <b>${fmtPrice(cur)}</b> 落在本卡凍結時的區間 ${lo}–${hi} 內${driftTxt}。
+      最新報價 <b>${fmtPrice(cur)}</b> 落在本卡凍結時的區間 ${fmtPrice(lo)}–${fmtPrice(hi)} 內${driftTxt}。
       此為與<b>歷史區間</b>的對照，非今日建議——請以上方今日判定為準。</div>`;
   }
   return `<div style="margin:6px 0;font-size:12px;color:var(--muted);">最新報價 ${fmtPrice(cur)}${driftTxt}</div>`;
