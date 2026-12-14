@@ -977,6 +977,38 @@ def fetch_history(symbol: str, start_date: str, end_date: str) -> list[dict]:
     return merge_live_quote_into_history(symbol, rows)
 
 
+KLINE_CHART_SYMBOL = re.compile(r"^[0-9A-Z]{2,10}(\.(TW|TWO))?$")
+KLINE_CHART_YEARS = 3  # 週線 104 根加 MACD 暖身，約需 2.5 年
+
+
+def kline_chart_payload(symbol: str, now: datetime | None = None) -> dict:
+    """個股 K 線圖資料。代號沒有 .TW／.TWO 時先試上市，再試上櫃。"""
+    from company.model.kline_chart import build_chart
+
+    text = str(symbol or "").strip().upper()
+    if not KLINE_CHART_SYMBOL.match(text):
+        raise ValueError("請輸入台股代號，例如 2330 或 2330.TW")
+    candidates = [text] if "." in text else [f"{text}.TW", f"{text}.TWO"]
+    taipei_now = (now or datetime.now(timezone.utc)).astimezone(timezone(timedelta(hours=8)))
+    end_exclusive = (taipei_now.date() + timedelta(days=1)).isoformat()
+    start = (taipei_now.date() - timedelta(days=365 * KLINE_CHART_YEARS)).isoformat()
+    # 13:30 收盤，官方收盤價約 14:30 才穩定；之前今天那根視為盤中暫定。
+    in_session = taipei_now.weekday() < 5 and taipei_now.time() < datetime.strptime("14:30", "%H:%M").time()
+    last_error: Exception | None = None
+    for candidate in candidates:
+        try:
+            rows = fetch_history(candidate, start, end_exclusive)
+        except Exception as exc:  # noqa: BLE001 - 上市查不到時改查上櫃
+            last_error = exc
+            continue
+        if rows:
+            chart = build_chart(rows, today=taipei_now.date().isoformat() if in_session else None)
+            return {"symbol": candidate, "source": "Yahoo 日線（已收盤；盤中最後一根可能為暫定價）", **chart}
+    if last_error is not None:
+        raise last_error
+    raise ValueError(f"查不到 {text} 的日線資料")
+
+
 def moving_average(values: list[float], window: int) -> float | None:
     if len(values) < window:
         return None
@@ -4109,6 +4141,15 @@ class Handler(SimpleHTTPRequestHandler):
             if parsed.path == "/api/quote":
                 symbols = query.get("symbols", ["2327.TW"])[0].split(",")
                 self.send_json(fetch_quote(symbols))
+                return
+            if parsed.path == "/api/kline-chart":
+                # 個股 K 線圖：日線＋週線的 K 棒、均線、量、KD、MACD。只畫圖，不改判定、不進排序。
+                try:
+                    self.send_json(kline_chart_payload(query.get("symbol", [""])[0]))
+                except ValueError as exc:
+                    self.send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                except Exception as exc:  # noqa: BLE001 - 上游行情失敗時回報錯誤，不讓整頁壞掉
+                    self.send_json({"error": f"K 線資料暫時讀不到：{exc}"}, HTTPStatus.BAD_GATEWAY)
                 return
             if parsed.path == "/api/history":
                 symbol = query.get("symbol", ["2327.TW"])[0]

@@ -1471,6 +1471,8 @@ function bindActions() {
     if (await saveCloudPositions(manual, false)) applyCloudPositions(manual, false);
   });
   safeBind("dailyHistoryRefresh", loadDailyHistory);
+  safeBind("klineLookupButton", lookupKlineChart);
+  $("klineLookupInput")?.addEventListener("keydown", e => { if (e.key === "Enter") lookupKlineChart(); });
   $("dailyHistoryDate")?.addEventListener("change", loadDailyHistoryDay);
   $("marketResearchMode")?.addEventListener("change", renderMarketResearch);
   document.addEventListener("click", event => {
@@ -3355,6 +3357,7 @@ function renderDailyValuePanel() {
       ${liveLine}
       ${renderEntryEvidence(item.entry_evidence)}
       ${renderKline(item.kline, item.is_etf)}
+      ${klineChartBlock(item.symbol, "daily")}
       ${renderFundamentalWarnings(item)}
       ${provenanceLine(item)}
     </article>`;
@@ -4359,6 +4362,7 @@ async function renderMyHoldings() {
       <div style="font-size:12.5px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:7px 9px; color:#1e3a8a;">${advice}</div>
       ${exitPanel}
       ${timingPanel}
+      ${klineChartBlock(p.symbol, "holdings")}
     </article>`;
   }).join("");
   panel.onclick = handleExitProgressClick;
@@ -4673,3 +4677,197 @@ document.addEventListener("visibilitychange", () => {
   resumePendingWorkflows();
   if (positionSyncToken() && !manualPending.broker) reloadBrokerViews();
 });
+
+// ---------- 個股 K 線圖（日線／週線） ----------
+// 只畫圖，不改判定、不進排序。資料：/api/kline-chart（Yahoo 已收盤日線；週線由日線合成）。
+// 台股慣例：紅 K 上漲、綠 K 下跌。
+const KLINE_UP = "#d93025", KLINE_DOWN = "#188038";
+const KLINE_MA_COLOR = {ma5: "#f59e0b", ma20: "#2563eb", ma60: "#7c3aed"};
+const klineChartCache = {};
+// 盤中報價會讓卡片重畫；記住哪些圖是打開的，重畫後保持打開（資料走快取，不會重抓）。
+const klineOpenBoxes = new Set();
+
+function klineChartBlock(symbol, ctx = "card", open = null) {
+  if (!isValidSymbol(symbol)) return "";
+  const isOpen = open ?? klineOpenBoxes.has(`${ctx}:${String(symbol).toUpperCase()}`);
+  return `<details class="kline-chart-box" data-symbol="${escapeHtml(symbol)}" data-ctx="${escapeHtml(ctx)}" ${isOpen ? "open" : ""}>
+    <summary>📈 看 K 線圖（日線／週線、均線、成交量、KD、MACD）</summary>
+    <div class="kline-chart-body"><p class="kline-chart-note">展開後讀取…</p></div>
+  </details>`;
+}
+
+async function fetchKlineChart(symbol) {
+  const key = String(symbol).toUpperCase();
+  if (!klineChartCache[key]) {
+    klineChartCache[key] = fetch(`/api/kline-chart?symbol=${encodeURIComponent(key)}`)
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        return data;
+      })
+      .catch(err => { delete klineChartCache[key]; throw err; });
+  }
+  return klineChartCache[key];
+}
+
+function klineNum(v, digits = 2) {
+  return v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toFixed(digits);
+}
+
+function klineVolumeText(v) {
+  if (v == null) return "—";
+  const lots = Number(v) / 1000;  // 台股 1 張 = 1000 股
+  return lots >= 10000 ? `${(lots / 10000).toFixed(1)} 萬張` : `${Math.round(lots).toLocaleString()} 張`;
+}
+
+// 回傳整張 SVG 字串；s 為後端 series（date/open/high/low/close/volume/ma*/k/d/dif/dea/hist）。
+function klineChartSvg(s) {
+  const n = s.date.length;
+  const W = 720, L = 8, R = 58, plotW = W - L - R;
+  const panes = {price: [8, 230], vol: [246, 56], kd: [318, 64], macd: [398, 72]};
+  const H = 478;
+  const step = plotW / n, bodyW = Math.max(1, Math.min(9, step * 0.68));
+  const xc = i => L + step * (i + 0.5);
+  const finite = arr => arr.filter(v => v != null && Number.isFinite(Number(v))).map(Number);
+  // 副圖上方留 14px 放標題，避免標題壓到線或量柱
+  const scale = ([top, h], lo, hi, padTop = 0) => v => top + h - (v - lo) / ((hi - lo) || 1) * (h - padTop);
+
+  const priceVals = finite([...s.high, ...s.low, ...s.ma5, ...s.ma20, ...s.ma60]);
+  let pLo = Math.min(...priceVals), pHi = Math.max(...priceVals);
+  const pad = (pHi - pLo) * 0.04 || pHi * 0.02 || 1; pLo -= pad; pHi += pad;
+  const yP = scale(panes.price, pLo, pHi);
+  const vMax = Math.max(1, ...finite(s.volume));
+  const yV = scale(panes.vol, 0, vMax, 14);
+  const yK = scale(panes.kd, 0, 100, 14);
+  const mAbs = Math.max(1e-9, ...finite([...s.dif, ...s.dea, ...s.hist]).map(Math.abs));
+  const yM = scale(panes.macd, -mAbs, mAbs, 14);
+
+  const line = (arr, y, color, width = 1.3) => {
+    let d = "", pen = false;
+    arr.forEach((v, i) => {
+      if (v == null) { pen = false; return; }
+      d += `${pen ? "L" : "M"}${xc(i).toFixed(1)} ${y(Number(v)).toFixed(1)}`; pen = true;
+    });
+    return d ? `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}"/>` : "";
+  };
+  const grid = ([top, h]) => `<rect x="${L}" y="${top}" width="${plotW}" height="${h}" fill="#fff" stroke="#e2e8f0"/>`;
+  const label = (y, text, color = "#64748b") => `<text x="${W - R + 4}" y="${(y + 4).toFixed(1)}" font-size="10" fill="${color}">${escapeHtml(text)}</text>`;
+
+  let out = Object.values(panes).map(grid).join("");
+  // 價格刻度
+  for (let t = 0; t <= 4; t++) {
+    const v = pLo + (pHi - pLo) * t / 4, y = yP(v);
+    out += `<line x1="${L}" x2="${W - R}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#f1f5f9"/>${label(y, klineNum(v, v >= 100 ? 0 : 2))}`;
+  }
+  // KD 20/80 參考線
+  [20, 80].forEach(v => { out += `<line x1="${L}" x2="${W - R}" y1="${yK(v).toFixed(1)}" y2="${yK(v).toFixed(1)}" stroke="#cbd5e1" stroke-dasharray="3 3"/>${label(yK(v), String(v))}`; });
+  out += `<line x1="${L}" x2="${W - R}" y1="${yM(0).toFixed(1)}" y2="${yM(0).toFixed(1)}" stroke="#cbd5e1"/>`;
+  // K 棒與量
+  for (let i = 0; i < n; i++) {
+    const o = s.open[i], c = s.close[i], h = s.high[i], l = s.low[i];
+    if (c == null) continue;
+    const up = c >= (o ?? c);
+    const color = up ? KLINE_UP : KLINE_DOWN, x = xc(i);
+    out += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${yP(h).toFixed(1)}" y2="${yP(l).toFixed(1)}" stroke="${color}"/>`;
+    const top = yP(Math.max(o, c)), bot = yP(Math.min(o, c));
+    out += `<rect x="${(x - bodyW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bodyW.toFixed(1)}" height="${Math.max(1, bot - top).toFixed(1)}" fill="${color}"/>`;
+    if (s.volume[i] != null) {
+      const vy = yV(s.volume[i]);
+      out += `<rect x="${(x - bodyW / 2).toFixed(1)}" y="${vy.toFixed(1)}" width="${bodyW.toFixed(1)}" height="${(panes.vol[0] + panes.vol[1] - vy).toFixed(1)}" fill="${color}" opacity="0.55"/>`;
+    }
+    if (s.hist[i] != null) {
+      const hy = yM(s.hist[i]), zy = yM(0);
+      out += `<rect x="${(x - bodyW / 2).toFixed(1)}" y="${Math.min(hy, zy).toFixed(1)}" width="${bodyW.toFixed(1)}" height="${Math.max(0.5, Math.abs(hy - zy)).toFixed(1)}" fill="${s.hist[i] >= 0 ? KLINE_UP : KLINE_DOWN}" opacity="0.6"/>`;
+    }
+  }
+  out += line(s.ma5, yP, KLINE_MA_COLOR.ma5) + line(s.ma20, yP, KLINE_MA_COLOR.ma20) + line(s.ma60, yP, KLINE_MA_COLOR.ma60);
+  out += line(s.k, yK, "#f59e0b") + line(s.d, yK, "#2563eb");
+  out += line(s.dif, yM, "#f59e0b") + line(s.dea, yM, "#2563eb");
+  // 面板標題
+  const title = (pane, text) => `<text x="${L + 4}" y="${pane[0] + 11}" font-size="10" fill="#475569">${escapeHtml(text)}</text>`;
+  out += title(panes.vol, "成交量") + title(panes.kd, "KD(9,3,3)：橘 K／藍 D") + title(panes.macd, "MACD(12,26,9)：橘 DIF／藍訊號線，柱＝差值");
+  out += label(panes.vol[0] + 18, klineVolumeText(vMax));
+  // 日期刻度（約 6 個）
+  const every = Math.max(1, Math.round(n / 6));
+  for (let i = Math.floor(every / 2); i < n; i += every) out += `<text x="${xc(i).toFixed(1)}" y="${H - 2}" font-size="10" fill="#64748b" text-anchor="middle">${escapeHtml(String(s.date[i]).slice(2))}</text>`;
+  out += `<line class="kline-cross" x1="-10" x2="-10" y1="8" y2="${panes.macd[0] + panes.macd[1]}" stroke="#94a3b8" stroke-dasharray="2 2"/>`;
+  return `<svg class="kline-svg" viewBox="0 0 ${W} ${H + 6}" data-step="${step}" data-left="${L}" data-n="${n}" role="img" aria-label="K 線圖">${out}</svg>`;
+}
+
+function klineInfoLine(s, i) {
+  const prev = i > 0 ? s.close[i - 1] : null, c = s.close[i];
+  const chg = prev ? (c / prev - 1) * 100 : null;
+  const color = chg == null ? "#334155" : chg >= 0 ? KLINE_UP : KLINE_DOWN;
+  return `<b>${escapeHtml(s.date[i])}</b>　開 ${klineNum(s.open[i])} 高 ${klineNum(s.high[i])} 低 ${klineNum(s.low[i])} 收 <b style="color:${color}">${klineNum(c)}${chg == null ? "" : `（${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%）`}</b>　量 ${klineVolumeText(s.volume[i])}<br>`
+    + `<span style="color:${KLINE_MA_COLOR.ma5}">MA5 ${klineNum(s.ma5[i])}</span>　<span style="color:${KLINE_MA_COLOR.ma20}">MA20 ${klineNum(s.ma20[i])}</span>　<span style="color:${KLINE_MA_COLOR.ma60}">MA60 ${klineNum(s.ma60[i])}</span>　K ${klineNum(s.k[i], 0)}／D ${klineNum(s.d[i], 0)}　DIF ${klineNum(s.dif[i])}／訊號 ${klineNum(s.dea[i])}`;
+}
+
+function renderKlineChartInto(body, data, tf) {
+  const s = data[tf];
+  if (!s || !s.bars || !s.date) { body.innerHTML = `<p class="kline-chart-note">${tf === "weekly" ? "週" : "日"}線資料不足。</p>`; return; }
+  const sum = s.summary;
+  const dir = sum ? `<span style="color:${KLINE_DIRECTION_COLOR[sum.direction] || "#64748b"};font-weight:600;">${escapeHtml(sum.direction)}</span>${asArray(sum.signals).length ? `：${escapeHtml(asArray(sum.signals).join("、"))}` : ""}` : "訊號資料不足";
+  const partial = data.last_bar_partial && tf === "daily" ? "；今天這根是盤中暫定價，收盤後才定案" : "";
+  body.innerHTML = `<div class="kline-chart-tabs">
+      <button type="button" data-tf="daily" class="${tf === "daily" ? "active" : ""}">日線（約半年）</button>
+      <button type="button" data-tf="weekly" class="${tf === "weekly" ? "active" : ""}">週線（約兩年）</button>
+      <span class="kline-chart-dir">${tf === "weekly" ? "週" : "日"}線目前：${dir}</span>
+    </div>
+    <div class="kline-chart-legend"><span style="color:${KLINE_UP}">■ 紅 K 漲</span><span style="color:${KLINE_DOWN}">■ 綠 K 跌</span><span style="color:${KLINE_MA_COLOR.ma5}">— MA5</span><span style="color:${KLINE_MA_COLOR.ma20}">— MA20</span><span style="color:${KLINE_MA_COLOR.ma60}">— MA60</span></div>
+    <div class="kline-chart-info">${klineInfoLine(s, s.date.length - 1)}</div>
+    ${klineChartSvg(s)}
+    <p class="kline-chart-note">${escapeHtml(data.symbol || "")}，資料到 ${escapeHtml(data.as_of || "—")}${escapeHtml(partial)}。週線最後一根是本週至今。手指或滑鼠移到圖上可看當天數字。只作技術面參考，不改判定、不進排序；回測顯示等 KD、MACD 轉強再買，平均沒有勝過當天就買。</p>`;
+  const svg = body.querySelector(".kline-svg");
+  const info = body.querySelector(".kline-chart-info");
+  const cross = body.querySelector(".kline-cross");
+  const pick = ev => {
+    const rect = svg.getBoundingClientRect();
+    const vbX = (ev.clientX - rect.left) / rect.width * 720;
+    const i = Math.max(0, Math.min(s.date.length - 1, Math.floor((vbX - Number(svg.dataset.left)) / Number(svg.dataset.step))));
+    const x = Number(svg.dataset.left) + Number(svg.dataset.step) * (i + 0.5);
+    cross.setAttribute("x1", x); cross.setAttribute("x2", x);
+    info.innerHTML = klineInfoLine(s, i);
+  };
+  svg.addEventListener("pointermove", pick);
+  svg.addEventListener("pointerdown", pick);
+  body.querySelectorAll(".kline-chart-tabs button").forEach(btn =>
+    btn.addEventListener("click", () => renderKlineChartInto(body, data, btn.dataset.tf)));
+}
+
+async function loadKlineChart(box) {
+  const body = box.querySelector(".kline-chart-body");
+  const symbol = box.dataset.symbol;
+  if (!body || box.dataset.loaded === "1" || box.dataset.loading === "1") return;
+  box.dataset.loading = "1";
+  body.innerHTML = `<p class="kline-chart-note">讀取 ${escapeHtml(symbol)} 的 K 線…</p>`;
+  try {
+    const data = await fetchKlineChart(symbol);
+    box.dataset.loaded = "1";
+    renderKlineChartInto(body, data, "daily");
+  } catch (err) {
+    body.innerHTML = `<p class="kline-chart-note" style="color:#b91c1c;">讀不到 K 線：${escapeHtml(err.message || err)}。收起再展開可重試。</p>`;
+  } finally {
+    delete box.dataset.loading;
+  }
+}
+
+// <details> 的 toggle 事件不會冒泡，用 capture 統一接住所有卡片裡的 K 線圖。
+document.addEventListener("toggle", ev => {
+  const box = ev.target;
+  if (!(box instanceof HTMLDetailsElement) || !box.classList.contains("kline-chart-box")) return;
+  const key = `${box.dataset.ctx || "card"}:${String(box.dataset.symbol || "").toUpperCase()}`;
+  if (box.open) { klineOpenBoxes.add(key); loadKlineChart(box); } else klineOpenBoxes.delete(key);
+}, true);
+
+function lookupKlineChart() {
+  const input = $("klineLookupInput"), panel = $("klineLookupPanel");
+  if (!input || !panel) return;
+  const symbol = input.value.trim().toUpperCase();
+  if (!/^[0-9A-Z]{2,10}(\.(TW|TWO))?$/.test(symbol)) {
+    panel.innerHTML = `<p class="kline-chart-note" style="color:#b91c1c;">請輸入台股代號，例如 2330 或 6488.TWO。</p>`;
+    return;
+  }
+  panel.innerHTML = klineChartBlock(symbol, "lookup", true);
+  const box = panel.querySelector(".kline-chart-box");
+  if (box) loadKlineChart(box);
+}
