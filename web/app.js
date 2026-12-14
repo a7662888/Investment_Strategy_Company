@@ -74,6 +74,22 @@ function taipeiDateString(date = new Date()) {
   const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
   return `${values.year}-${values.month}-${values.day}`;
 }
+
+// 價格一律顯示到分；Yahoo 分鐘線是 float32（例 38.599998474121094），不可原樣輸出。
+function fmtPrice(value) {
+  const number = Number(value);
+  return value == null || value === "" || !Number.isFinite(number) ? "—" : number.toFixed(2);
+}
+
+// 報價時間：今日只顯示時分秒；不是今天就連日期一起標，並註明非今日成交。
+function quoteTimeLabel(epochSeconds) {
+  if (epochSeconds == null || !Number.isFinite(Number(epochSeconds))) return {text: "", today: true};
+  const at = new Date(Number(epochSeconds) * 1000);
+  const time = new Intl.DateTimeFormat("zh-TW", {timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false}).format(at);
+  const day = taipeiDateString(at);
+  if (day === taipeiDateString()) return {text: time, today: true};
+  return {text: `${day.slice(5).replace("-", "/")} ${time.slice(0, 5)}`, today: false};
+}
 const POSITION_STORAGE_KEY = "investment_strategy_positions";
 const POSITION_SYNC_TOKEN_KEY = "investment_strategy_positions_sync_token";
 const POSITION_SYNC_EXPIRY_KEY = "investment_strategy_positions_sync_expires";
@@ -2462,7 +2478,7 @@ async function loadPremarketBrief() {
     const changed = Boolean(now && now !== w.decision);
     return `<div style="padding:4px 0;border-top:1px dashed #c7d2fe;">
       <b>${escapeHtml(String(w.symbol).split(".")[0])} ${escapeHtml(w.name || "")}</b>
-      <span style="color:var(--muted);${changed ? "text-decoration:line-through;" : ""}">｜${escapeHtml(w.bucket_label)}｜${escapeHtml(w.decision || "")}</span>
+      <span style="color:var(--muted);${changed ? "text-decoration:line-through;" : ""}">${[...new Set([w.bucket_label, w.decision].filter(Boolean))].map(text => `｜${escapeHtml(text)}`).join("")}</span>
       ${changed ? `<span style="color:#b45309;font-weight:600;">｜${escapeHtml(current.as_of)} 盤後已改判：${escapeHtml(now)}</span>` : ""}
       ${b.state ? `<span style="color:#475569;">｜${escapeHtml(bl)}</span>` : ""}
       ${flags.length ? `<div style="color:#b91c1c;margin-top:2px;">⚑ ${flags.map(f => escapeHtml(f.title || "")).join("；")}</div>` : ""}
@@ -3158,6 +3174,7 @@ async function loadIntradayFlash(marketOpenNow = false) {
         <h3 style="margin:4px 0 6px; font-size:17px;">${escapeHtml(item.symbol.split(".")[0])} ${escapeHtml(item.name || "")}${regBadge(item.symbol)}</h3>
         <div style="font-size:13px; line-height:1.65; color:#334155;">
           盤中參考 <strong>${item.live_price != null ? Number(item.live_price).toFixed(2) : "—"}</strong>
+          ${item.live_price != null && item.quote_time != null ? `<span style="color:var(--muted);font-size:11.5px;">@${escapeHtml(quoteTimeLabel(item.quote_time).text)}</span>` : ""}
           ${item.close_price != null ? `（前收 ${Number(item.close_price).toFixed(2)}）` : ""}<br>
           研究買進區：<strong>${Number(item.entry_low).toFixed(2)}–${Number(item.entry_high).toFixed(2)}</strong><br>
           不追價上限：${Number(item.chase_limit).toFixed(2)}
@@ -3283,12 +3300,12 @@ function renderDailyValuePanel() {
         ? ""
         : `｜距近一年高點 ${Math.abs(Number(item.distance_from_high_252) * 100).toFixed(1)}%`;
       const live = dailyLiveQuotes[item.symbol];
-      const liveTime = live && live.regularMarketTime
-        ? new Intl.DateTimeFormat("zh-TW", {timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false})
-          .format(new Date(Number(live.regularMarketTime) * 1000))
-        : "";
+      const liveTime = quoteTimeLabel(live && live.regularMarketTime);
+      const liveIsToday = live && !live.staleSession && liveTime.today;
       const liveLine = dailyLiveMarketSession && live
-        ? `<p style="font-size:12px;color:#1d4ed8;margin:4px 0 0;">🔄 盤中參考 ${Number(live.regularMarketPrice).toFixed(2)}${liveTime ? `（${liveTime}）` : ""} · ${escapeHtml(live.source || "盤中報價")}；決策仍採正式收盤</p>${renderBrokerMarketContext(live.marketContext, true)}`
+        ? (liveIsToday
+          ? `<p style="font-size:12px;color:#1d4ed8;margin:4px 0 0;">🔄 盤中參考 ${fmtPrice(live.regularMarketPrice)}${liveTime.text ? `（${liveTime.text}）` : ""} · ${escapeHtml(live.source || "盤中報價")}；決策仍採正式收盤</p>${renderBrokerMarketContext(live.marketContext, true)}`
+          : `<p style="font-size:12px;color:#64748b;margin:4px 0 0;">⏳ 今日尚未取得盤中成交${liveTime.text ? `；最後報價 ${fmtPrice(live.regularMarketPrice)}（${liveTime.text}）` : ""} · ${escapeHtml(live.source || "報價")}</p>`)
         : "";
       return `<article class="candidate" style="margin-bottom:8px;">
       <strong style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
@@ -3708,7 +3725,7 @@ function renderLedger(filterType) {
     
     const symbolCode = s.symbol.split(".")[0];
     const name = escapeHtml(s.name || symbolCode);
-    const refPrice = s.reference_price || "—";
+    const refPrice = fmtPrice(s.reference_price);
     
     let entryRange = "—";
     if (s.entry_range) {
@@ -3740,13 +3757,18 @@ function renderLedger(filterType) {
         }
       });
     } else {
+      // 帳本記帳用的證據（換卡說明、凍結當下量價存證）不屬於任何一欄；
+      // 舊版用「買／賣」字樣比對，會把「本卡取代…原買進區間」誤放進法人籌碼，
+      // 並蓋掉真正的「法人30d…」。籌碼欄只認法人／籌碼字樣，且保留第一筆命中。
+      const bookkeeping = claim => /^本卡取代|^凍結當下/.test(claim);
       evidence.forEach(e => {
         const claim = e.claim || (typeof e === "string" ? e : "");
+        if (!claim || bookkeeping(claim)) return;
         if (claim.includes("ROE") || claim.includes("GPM") || claim.includes("OPM") || claim.includes("商業")) {
           business = claim;
         } else if (claim.includes("PE") || claim.includes("PB") || claim.includes("估值") || claim.includes("百分位")) {
           valuation = claim;
-        } else if (claim.includes("法人") || claim.includes("籌碼") || claim.includes("買") || claim.includes("賣")) {
+        } else if ((claim.includes("法人") || claim.includes("籌碼")) && chips === "—") {
           chips = claim;
         }
       });
@@ -3756,13 +3778,13 @@ function renderLedger(filterType) {
     if (business === "—" && evidence.length > 0) {
       business = typeof evidence[0] === "string" ? evidence[0] : (evidence[0].claim || "—");
     }
+    if (chips === "—" && !isEtf) chips = "本卡未記錄法人籌碼";
     
     // Outcome：ledger materialize() 產出的是 outcomes["1D"|"5D"|"20D"…].gross_return，
     // 舊版誤讀 s.outcome.return_20d（不存在）→ 永遠 Pending。改為顯示「已成熟」期數。
     const outcomeCells = renderOutcomeCells(s);
     
-    const isMedium = s.data_quality?.valuation === "medium";
-    const dqBadge = isMedium ? `<span style="font-size:10px; color:#d97706; background:#fffbeb; border:1px solid #fde68a; padding:1px 4px; border-radius:3px;">DQ: Med</span>` : `<span style="font-size:10px; color:#0f766e; background:#e6f4ea; border:1px solid #ceead6; padding:1px 4px; border-radius:3px;">DQ: High</span>`;
+    const dqBadge = dataQualityBadge(s);
     
     const agentLabel = escapeHtml(s.agent_id || "unknown");
     business = escapeHtml(tidyNumbers(business));
@@ -3788,7 +3810,7 @@ function renderLedger(filterType) {
           <span>Cutoff: ${escapeHtml(s.data_cutoff)}</span>
         </div>
         <div class="ledger-meta" style="border-top: none; padding-top: 0; margin-top: -4px;">
-          <span>Ref: $${refPrice}</span>
+          <span>凍結參考價 ${refPrice}${s.reference_price_date ? `（${escapeHtml(s.reference_price_date)}）` : ""}</span>
           <span>Entry: [${entryRange}]</span>
         </div>
         
@@ -3820,6 +3842,24 @@ function renderLedger(filterType) {
   }).join("");
 }
 
+// DQ 徽章：舊版只要 valuation 不是 "medium" 就顯示綠色 High（連缺值也算 High），
+// 而且看的是凍結卡當時的估值資料；同一張卡今日判定卻可能是「資料不足」。
+// 今日判定資料不足時以今日為準顯示琥珀色；否則才顯示凍結時的估值資料品質，缺值不顯示。
+function dataQualityBadge(signal) {
+  const style = (fg, bg, border) => `font-size:10px; color:${fg}; background:${bg}; border:1px solid ${border}; padding:1px 4px; border-radius:3px;`;
+  const amber = style("#d97706", "#fffbeb", "#fde68a");
+  const cur = currentEvaluation(signal.symbol);
+  if (cur && (String(cur.decision || "").includes("資料不足") || cur.fundamental_assessment?.status === "insufficient")) {
+    return `<span style="${amber}" title="今日評估缺少完整品質資料，暫停判定">DQ: 今日不足</span>`;
+  }
+  const level = String(signal.data_quality?.valuation || "").toLowerCase();
+  const title = "凍結當時的估值資料品質";
+  if (level === "high") return `<span style="${style("#0f766e", "#e6f4ea", "#ceead6")}" title="${title}">DQ: High</span>`;
+  if (level === "medium") return `<span style="${amber}" title="${title}">DQ: Med</span>`;
+  if (level === "low") return `<span style="${style("#b91c1c", "#fef2f2", "#fecaca")}" title="${title}">DQ: Low</span>`;
+  return "";
+}
+
 // ---- 凍結卡的「現在還算數嗎」即時檢核 ----
 // 卡片是凍結快照（為了 shadow 驗證不可竄改），但價格每天在動：若不比對現價，
 // 使用者會把兩週前的 accumulate 當成今天的買點。以下用現價 vs entry_range 判定時效。
@@ -3833,7 +3873,7 @@ async function fetchLivePrices(symbols) {
     const d = await readJson(res);
     const out = {};
     asArray((d.quoteResponse || {}).result).forEach(q => {
-      if (q && q.symbol && q.regularMarketPrice != null) out[q.symbol] = Number(q.regularMarketPrice);
+      if (q && q.symbol && q.regularMarketPrice != null) out[q.symbol] = Number(Number(q.regularMarketPrice).toFixed(2));
     });
     return out;
   } catch (err) { console.warn("live price fetch failed:", err); return {}; }
@@ -3845,25 +3885,25 @@ function freshnessBadge(signal) {
   const ref = Number(signal.reference_price);
   if (cur == null) return "";
   const drift = ref ? ((cur / ref - 1) * 100).toFixed(1) : null;
-  const driftTxt = drift == null ? "" : `（凍結價 ${ref} → ${drift >= 0 ? "+" : ""}${drift}%）`;
+  const driftTxt = drift == null ? "" : `（凍結價 ${fmtPrice(ref)} → ${drift >= 0 ? "+" : ""}${drift}%）`;
   if (Array.isArray(er) && er.length === 2 && Number(er[1])) {
     const hi = Number(er[1]), lo = Number(er[0]);
     if (cur > hi) {
       return `<div style="margin:6px 0;padding:7px 9px;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;font-size:12px;color:#b91c1c;">
-        ⚠️ <b>凍結區間已過時</b>：現價 <b>${cur}</b> 已高於歷史區間上緣 ${hi}${driftTxt}。
+        ⚠️ <b>凍結區間已過時</b>：最新報價 <b>${fmtPrice(cur)}</b> 已高於歷史區間上緣 ${hi}${driftTxt}。
         舊區間不可作為今日進場依據；請以上方「今日判定」為準。本卡為 ${signal.data_cutoff} 的凍結紀錄，保留供成績驗證用。</div>`;
     }
     if (cur < lo) {
       return `<div style="margin:6px 0;padding:7px 9px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;font-size:12px;color:#1e3a8a;">
-        📉 現價 <b>${cur}</b> 已跌破區間下緣 ${lo}${driftTxt}。比凍結時更便宜，但請先確認「失效條件」未被觸發。</div>`;
+        📉 最新報價 <b>${fmtPrice(cur)}</b> 已跌破區間下緣 ${lo}${driftTxt}。比凍結時更便宜，但請先確認「失效條件」未被觸發。</div>`;
     }
     // 不可寫「✅ 仍在買進區間」：那個區間是凍結當時的值，而該檔今日可能已被
     // 品質硬篩排除。綠勾＋現在式會讓一張歷史 watch 卡看起來像今天的買進建議。
     return `<div style="margin:6px 0;padding:7px 9px;background:#f8fafc;border:1px solid var(--line);border-radius:6px;font-size:12px;color:#334155;">
-      現價 <b>${cur}</b> 落在本卡凍結時的區間 ${lo}–${hi} 內${driftTxt}。
+      最新報價 <b>${fmtPrice(cur)}</b> 落在本卡凍結時的區間 ${lo}–${hi} 內${driftTxt}。
       此為與<b>歷史區間</b>的對照，非今日建議——請以上方今日判定為準。</div>`;
   }
-  return `<div style="margin:6px 0;font-size:12px;color:var(--muted);">現價 ${cur}${driftTxt}</div>`;
+  return `<div style="margin:6px 0;font-size:12px;color:var(--muted);">最新報價 ${fmtPrice(cur)}${driftTxt}</div>`;
 }
 
 // ---- 我的持股（首頁）----
@@ -4547,7 +4587,7 @@ function presentDecision(signal, isHeld) {
   const tone = changed ? ["#fffbeb", "#fde68a", "#92400e"] : ["#f0fdf4", "#bbf7d0", "#14532d"];
   return `<div style="margin:8px 0;padding:8px 10px;background:${tone[0]};border:1px solid ${tone[1]};border-radius:6px;font-size:12.5px;line-height:1.6;color:${tone[2]};">
     👉 <b>今日判定（${escapeHtml(cur.as_of || "")}）：${escapeHtml(cur.decision || "—")}</b>
-    ${cur.price != null ? `｜現價 ${Number(cur.price).toFixed(2)}` : ""}
+    ${cur.price != null ? `｜正式收盤 ${Number(cur.price).toFixed(2)}` : ""}
     ${isHeld ? "｜<b>你持有此檔</b>" : ""}
     ${isHeld && cur.fundamental_assessment?.status === "thesis_review" ? `<div style="margin-top:3px;">🔎 <b>持股需複核</b>：品質硬篩未通過，請核對投資論點；這不是自動賣出指令。</div>` : ""}
     ${changed ? `<div style="margin-top:3px;">⚠️ 本卡凍結時為 <b>${escapeHtml(signal.action || "—")}</b>，與今日判定不同；

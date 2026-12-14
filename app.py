@@ -423,13 +423,18 @@ def fetch_twse_mis_quotes(symbols: list[str]) -> list[dict]:
         ssl_context=_TAIWAN_SSL_CONTEXT,
     )
 
+    # 上櫃股以 .TWO 請求；MIS 只回代號，須對回原始請求代號，否則上櫃報價會被丟棄、
+    # 改落到 Yahoo 分鐘線（開盤初期常仍是前一交易日最後一根）。
+    requested_by_code: dict[str, str] = {}
+    for requested in symbols:
+        requested_by_code.setdefault(tw_code(requested), requested)
     results: dict[str, dict] = {}
     for item in payload.get("msgArray", []):
         code = item.get("c")
         if not code:
             continue
-        symbol = f"{code}.TW"
-        if symbol not in symbols:
+        symbol = requested_by_code.get(code)
+        if symbol is None:
             continue
 
         price, price_kind = mis_price(item)
@@ -513,7 +518,8 @@ def fetch_yahoo_intraday_quotes(symbols: list[str]) -> list[dict]:
                 break
         if latest_index is None:
             continue
-        price = float(closes[latest_index])
+        # Yahoo 分鐘線為 float32（例 38.599998474121094）；台股最小跳動 0.01，四捨五入到分。
+        price = round(float(closes[latest_index]), 2)
         prev_close = parse_float(meta.get("previousClose")) or parse_float(meta.get("chartPreviousClose"))
         change_pct = 0.0 if not prev_close else (price / prev_close - 1.0) * 100.0
         latest_dt = datetime.fromtimestamp(timestamps[latest_index], tz=timezone(timedelta(hours=8)))
@@ -786,7 +792,14 @@ def fetch_quote(symbols: list[str], *, yahoo_symbol_map: dict[str, str] | None =
         started = time.perf_counter()
         try:
             items = mapped_yahoo(fetch_yahoo_intraday_quotes, missing)
+            today_taipei = now.astimezone(timezone(timedelta(hours=8))).date().isoformat()
             for item in items:
+                # 盤中時段若 Yahoo 最新一根仍是前一交易日，不可冒充「盤中參考」。
+                if market_open and item.get("marketDate") and item["marketDate"] != today_taipei:
+                    item["staleSession"] = True
+                    item["realtimeStatus"] = (
+                        f"今日尚無成交資料，顯示 {item['marketDate']} 最後成交價（非盤中）"
+                    )
                 by_symbol[item["symbol"]] = item
             record_provider_status("yahoo_intraday", "ok" if items else "empty", started, rows=len(items))
         except Exception as exc:

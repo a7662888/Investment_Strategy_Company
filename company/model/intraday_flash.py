@@ -12,7 +12,9 @@ value engine 的輸出，本模組只做「即時價 × 既有買進區」的位
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+
+TAIPEI = timezone(timedelta(hours=8))
 
 MAX_CANDIDATES = 12
 
@@ -93,6 +95,25 @@ def _position(live: float | None, low: float, high: float) -> tuple[str, float |
 PREMIUM_ALERT_PCT = 1.0
 
 
+def _session_price(quote: dict, session_date, market_open: bool) -> float | None:
+    """盤中只採「今日」成交價；前一交易日的最後一根不得當成盤中參考價。"""
+    live = quote.get("regularMarketPrice")
+    if live is None:
+        return None
+    if market_open:
+        if quote.get("staleSession"):
+            return None
+        stamp = quote.get("regularMarketTime")
+        if stamp is not None:
+            try:
+                quote_date = datetime.fromtimestamp(int(stamp), TAIPEI).date()
+            except (TypeError, ValueError, OverflowError, OSError):
+                quote_date = None
+            if quote_date is not None and quote_date != session_date:
+                return None
+    return round(float(live), 2)
+
+
 def premium_note(premium: float | None) -> str | None:
     if premium is None:
         return None
@@ -109,13 +130,13 @@ def build_flash(state: dict, quotes: dict, now: datetime | None = None,
     from company.model.daily_jobs import taipei_now
 
     moment = now or taipei_now()
+    session_date = (moment.astimezone(TAIPEI) if moment.tzinfo else moment).date()
     items = []
     for item in select_candidates(state):
         symbol = item.get("symbol")
         low, high = _entry_bounds(item)
         quote = quotes.get(symbol) or {}
-        live = quote.get("regularMarketPrice")
-        live = round(float(live), 2) if live is not None else None
+        live = _session_price(quote, session_date, market_open)
         status, gap = _position(live, low, high)
         trend = item.get("fundamental_trend") or {}
         items.append({
@@ -162,8 +183,7 @@ def build_flash(state: dict, quotes: dict, now: datetime | None = None,
     for item in select_etf_candidates(state):
         symbol = item.get("symbol")
         quote = quotes.get(symbol) or {}
-        live = quote.get("regularMarketPrice")
-        live = round(float(live), 2) if live is not None else None
+        live = _session_price(quote, session_date, market_open)
         deviation, band = etf_ma_position(live, item)
         nav = (etf_nav or {}).get(str(symbol).split(".")[0]) or {}
         etf_items.append({
