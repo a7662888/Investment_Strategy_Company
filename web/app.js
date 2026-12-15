@@ -3732,17 +3732,6 @@ function currentDecisionKind(signal) {
   return evaluationDecisionKind(currentEvaluation(signal.symbol));
 }
 
-function evaluationDecisionKind(cur) {
-  if (!cur) return null;
-  const action = String(cur.action || "").toLowerCase();
-  const decision = String(cur.decision || "");
-  if (action.includes("avoid") || cur.quality_pass === false || /排除|賣出檢查|未過品質篩/.test(decision)) return "avoid";
-  if (/等待|高檔|高風險|資料不足/.test(decision)) return "watch";
-  if (action.includes("hold")) return "hold";
-  if (action.includes("accumulate") || action.includes("buy_zone") || action.includes("buy")) return "accumulate";
-  return "watch";
-}
-
 function updateLedgerFilterCounts(valueSignals) {
   const currentItems = asArray(dailyValueState?.evaluations);
   const counts = {
@@ -4728,7 +4717,7 @@ function renderOutcomeCells(signal) {
 // two-page bundle has initialized. Without a pairing key the browser remains local-only.
 const homePositionRestore = $("homePositionInput");
 if (homePositionRestore && !homePositionRestore.value) homePositionRestore.value = browserStore.getItem(POSITION_STORAGE_KEY) || "";
-loadCloudPositions().finally(() => { resumePendingWorkflows(); loadInvestmentPlan(); });
+const initialPortfolio = loadCloudPositions().finally(() => { resumePendingWorkflows(); loadInvestmentPlan(); });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
   resumePendingWorkflows();
@@ -4889,7 +4878,10 @@ function klineTechAnalysis(data) {
   const agree = data.agreement || "資料不足";
   const agreeColor = agree.includes("同步轉強") ? "#137333" : agree.includes("同步偏弱") ? "#b91c1c" : "#334155";
   const alert = technicalAlert(data, data.context, taipeiDateString());
+  const assessment = data.signalState || dailyValueState;
+  const item = assessment?.evaluations?.find(row=>row.symbol===data.symbol);
   return `<div class="kline-tech">
+      ${lightMarkup(item,assessment,data)}
       <strong>${escapeHtml(alert.title)}</strong>
       <div>日｜${escapeHtml(alert.day)}</div><div>週（含本週）｜${escapeHtml(alert.week)}</div>
       <div>${escapeHtml(alert.flow)}</div>
@@ -4940,7 +4932,7 @@ async function loadKlineChart(box) {
   body.innerHTML = `<p class="kline-chart-note">讀取 ${escapeHtml(symbol)} 的 K 線…</p>`;
   try {
     const [chart,context] = await Promise.all([fetchKlineChart(symbol), marketContext()]);
-    const data = {...chart,context};
+    const data = {...chart,context,signalState:latestSignalState || dailyValueState};
     box.dataset.loaded = "1";
     renderKlineChartInto(body, data, "daily");
   } catch (err) {
@@ -5025,25 +5017,26 @@ function marketContext() {
   return contextRequest;
 }
 
-let scanVersion = 0, scanRunning = false;
+let scanVersion = 0, scanRunning = false, latestSignalState = null, lastSignalSlot = "";
 function resetSignalScan() {
   scanVersion++;
   scanRunning = false;
   if (!$("signalGo")) return;
   $("signalGo").disabled = false;
-  $("signalAuto").checked = false;
+  latestSignalState = null;
   $("signalRows").replaceChildren();
   $("signalStatus").textContent = "";
 }
 
-function scanItems(group, state) {
-  if (group === "holding") return effectiveHoldings();
-  if (!state || state.freshness?.status !== "current" || state.market_data_complete === false) return [];
-  const current = asArray(state.evaluations).filter(item =>
-    item.as_of === state.as_of && item.decision_context?.executable !== false);
-  if (group === "buy") return current.filter(item => evaluationDecisionKind(item) === "accumulate");
-  return [...current.filter(i=>i.decision === "可分批研究" && i.eligible_pool && !i.is_etf),
-    ...asArray(state.waiting_list).filter(i=>i.as_of===state.as_of)];
+function scanItems(group,state) {
+  return signalUniverse(group,state,effectiveHoldings(),evaluationDecisionKind);
+}
+
+function lightMarkup(item,state,chart) {
+  const lights=stockLights(item,state,chart,taipeiDateString());
+  const badge=(label,[color,reason])=>`<span class="stock-light ${color}"><b>${label} · ${signalColors[color]}燈</b> ${escapeHtml(reason)}</span>`;
+  return `<div class="stock-lights">${badge("基本面",lights.fundamental)}${badge("技術面",lights.technical)}</div>
+    <div class="light-action">${escapeHtml(lights.advice)} · 評估 ${escapeHtml(item?.as_of||"—")} · K 線 ${escapeHtml(chart?.as_of||"—")}${chart?.last_bar_partial?"（暫定）":""}</div>`;
 }
 
 async function scanSignals() {
@@ -5052,8 +5045,9 @@ async function scanSignals() {
   const rows = $("signalRows"), status = $("signalStatus");
   scanRunning = $("signalGo").disabled = true;
   status.textContent = "更新名單中…";
-  const state = group === "holding" ? dailyValueState : await fetchValueCurrent(true).catch(()=>null);
+  const state = await fetchValueCurrent(true).catch(()=>null);
   if (version !== scanVersion) return;
+  latestSignalState = state;
   const items = new Map();
   for (const item of scanItems(group,state)) {
     const symbol = String(item.symbol || "").trim().toUpperCase();
@@ -5067,8 +5061,8 @@ async function scanSignals() {
   }
   const queue = [...items], context = marketContext();
   let done = 0, errors = 0;
-  const stamp = group === "holding" ? "持股" : `評估日 ${state.as_of}`;
-  const progress = () => { status.textContent = `${stamp} · 已掃描 ${done}/${items.size} · 失敗 ${errors} · ${new Date().toLocaleTimeString("zh-TW")}`; };
+  const stamp = `${brokerPositionsEnabled && !brokerInventory && ["holding","all"].includes(group)?"券商持股未確認 · ":""}評估日 ${state?.as_of || "未取得"}${state?.freshness?.status==="current" ? "" : " · 名單待更新"}`;
+  const progress = () => { status.textContent = `${stamp} · 已掃描 ${done}/${items.size} · 失敗 ${errors} · ${new Date().toLocaleTimeString("zh-TW",{timeZone:"Asia/Taipei"})} 台北`; };
   progress();
   async function worker() {
     while (version === scanVersion && queue.length) {
@@ -5076,25 +5070,37 @@ async function scanSignals() {
       const line = document.createElement("article"), button = document.createElement("button");
       button.type = "button";
       button.dataset.klinePick = symbol;
-      button.textContent = [symbol,item.name,item.decision].filter(Boolean).join(" ");
+      button.textContent = [symbol,item.name,item.groups.join("／"),item.decision].filter(Boolean).join(" ");
       line.append(button);
       try {
         delete klineChartCache[symbol];
         const [chart,ctx] = await Promise.all([fetchKlineChart(symbol),context]);
         if (version !== scanVersion) return;
         const a = technicalAlert(chart,ctx,taipeiDateString());
+        line.insertAdjacentHTML("beforeend",lightMarkup(item,state,chart));
         const head = document.createElement("strong");
         head.textContent = a.title.startsWith("進場觀察") && (group === "holding" || evaluationDecisionKind(item) !== "accumulate")
           ? "技術轉強｜請另核對今日買進條件" : a.title;
         line.append(head);
+        const detail = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "缺口、均線、KD 與外資";
+        detail.append(summary);
+        line.append(detail);
         for (const text of [`日線 ${chart.as_of}｜${a.day}`,`週線含本週｜${a.week}`,a.flow]) {
           const p = document.createElement("div");
           p.textContent = text;
-          line.append(p);
+          detail.append(p);
+        }
+        for (const box of document.querySelectorAll(".kline-chart-box[open]")) {
+          if (box.dataset.symbol !== symbol) continue;
+          const body = box.querySelector(".kline-chart-body");
+          if (body) renderKlineChartInto(body,{...chart,context:ctx,signalState:state},body.querySelector("button.active")?.dataset.tf||"daily");
         }
       } catch {
         if (version !== scanVersion) return;
         errors++;
+        line.insertAdjacentHTML("beforeend",lightMarkup(item,state,null));
         line.append("行情暫時無法取得");
       }
       rows.append(line);
@@ -5107,8 +5113,42 @@ async function scanSignals() {
 }
 
 $("signalGo")?.addEventListener("click", scanSignals);
-$("signalGroup")?.addEventListener("change", resetSignalScan);
-$("signalAuto")?.addEventListener("change", e => { if (e.target.checked) scanSignals(); });
-setInterval(() => {
-  if (!document.hidden && $("signalAuto")?.checked) scanSignals();
-}, 300000);
+$("signalGroup")?.addEventListener("change", () => {
+  resetSignalScan();
+  if ($("signalAuto").checked) scanSignals();
+});
+
+function signalSlot() {
+  const local = new Date(Date.now()+8*3600000);
+  const minutes = local.getUTCHours()*60 + local.getUTCMinutes();
+  if ([0,6].includes(local.getUTCDay()) || lastDailyRefresh?.trading_weekday === false) return "";
+  const slot = minutes>=545 && minutes<=810 ? Math.floor(minutes/5)*5 :
+    [1020,930,825].find(t=>minutes>=t);
+  return slot ? local.toISOString().slice(0,10)+"-"+slot : "";
+}
+
+function pollSignals() {
+  if (document.hidden || !$("signalAuto")?.checked || scanRunning) return;
+  const slot=signalSlot();
+  if (!slot || slot===lastSignalSlot) return;
+  lastSignalSlot=slot;
+  scanSignals();
+}
+
+if ($("signalAuto")) {
+  const auto=$("signalAuto");
+  auto.checked=browserStore.getItem("stock-auto-v1")!=="off";
+  auto.addEventListener("change",()=>{
+    browserStore.setItem("stock-auto-v1",auto.checked?"on":"off");
+    if (auto.checked) { lastSignalSlot=signalSlot(); scanSignals(); }
+    else if (scanRunning) resetSignalScan();
+  });
+  const initialVersion = scanVersion;
+  Promise.allSettled([initialPortfolio,fetchValueCurrent()]).then(()=>{
+    if (scanVersion!==initialVersion || !auto.checked) return;
+    lastSignalSlot=signalSlot();
+    scanSignals();
+  });
+  setInterval(pollSignals,30000);
+  document.addEventListener("visibilitychange",pollSignals);
+}

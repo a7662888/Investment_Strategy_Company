@@ -36,3 +36,33 @@ test("date, flow, weak currency and partial bar gates",()=>{
   chart.last_bar_partial=true;assert.match(title(),/暫定/);
   chart.as_of="older";assert.match(title(),/歷史/);
 });
+
+const {stockLights,signalUniverse}=require("../web/technical");
+const item={symbol:"1234.TW",as_of:date,action:"accumulate",decision:"可分批研究",eligible_pool:true,
+  quality_pass:true,fundamentals_complete:true,fundamental_assessment:{status:"clear"}};
+const state={as_of:date,evaluations:[item],freshness:{status:"current"}};
+
+test("separate fundamentals from price and reject incomplete data",()=>{
+  const {chart,s}=fixture();
+  const get=(i=item)=>stockLights(i,state,chart,date);
+  assert.equal(get().fundamental[0],"green");
+  assert.equal(get().technical[0],"green");
+  assert.equal(get({...item,is_etf:true}).fundamental[0],"gray");
+  assert.equal(get({...item,fundamentals_complete:false}).fundamental[0],"gray");
+  assert.equal(get({...item,fundamental_assessment:{status:"observe"}}).fundamental[0],"yellow");
+  assert.equal(get({...item,quality_pass:false}).fundamental[0],"red");
+  assert.equal(get({...item,quality_pass:false}).technical[0],"green");
+  s.k=[24,19];
+  assert.equal(get().technical[0],"red");
+  assert.equal(get().fundamental[0],"green");
+  chart.as_of="2026-12-10";
+  assert.equal(get().technical[0],"gray");
+});
+test("holdings are merged by code without passing position details",()=>{
+  const list=signalUniverse("all",state,[{symbol:"1234",cost:123,shares:50}]);
+  assert.equal(list.length,1);
+  assert.deepEqual(list[0].groups,["持股","優質股","今日買進"]);
+  assert.equal(list[0].cost,undefined);
+  assert.equal(list[0].shares,undefined);
+  assert.equal(signalUniverse("buy",{...state,freshness:{status:"stale"}},[]).length,0);
+});

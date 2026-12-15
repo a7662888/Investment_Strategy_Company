@@ -102,7 +102,94 @@ function technicalAlert(chart, context, today) {
   if (d.ready && w.kd) title += w.kd > 0 ? " · 週 KD 暫金叉" : " · 週 KD 暫死叉";
   if (chart.as_of !== today) title = "歷史資料｜" + chart.as_of;
   else if (chart.last_bar_partial) title = "盤中暫定｜" + (risk ? "可能轉弱" : rebound ? "可能轉強" : "等待收盤");
-  return {title,flow,day:d.text,week:w.text};
+  return {title,flow,day:d.text,week:w.text,risk,rebound,pressure,known,net};
 }
 
-if (typeof module !== "undefined") module.exports = {technicalAlert,technicalFrame,openGaps};
+
+function fundamentalLight(item, valid) {
+  const assessment = item?.fundamental_assessment;
+  const why = assessment?.reasons?.[0];
+  if (item?.is_etf) return ["gray","ETF 不套用個股財報"];
+  if (!valid || !item || !assessment || assessment.status === "insufficient" ||
+      item.fundamentals_complete !== true || item.quality_missing?.length)
+    return ["gray","評估日期或財報資料不足"];
+  if (assessment.status === "thesis_review" || item.quality_pass === false)
+    return ["red",why || "未通過品質篩選，複核持有理由"];
+  if (assessment.status === "pause_new") return ["red",why || "基本面警示，暫緩新增"];
+  if (assessment.status === "observe" || item.quality_tier === "B" || assessment.allow_new === false)
+    return ["yellow",why || "品質或財務趨勢待確認"];
+  if (assessment.status !== "clear" || item.quality_pass !== true) return ["gray","缺少品質判定"];
+  const roe = Number.isFinite(item.roe_ttm) ? `，近四季 ROE ${item.roe_ttm.toFixed(1)}%` : "";
+  return ["green","品質通過"+roe];
+}
+
+function technicalLight(chart,valid) {
+  if (!valid || !chart) return ["gray","缺少有效交易日行情"];
+  const d = technicalFrame(chart.daily), w = technicalFrame(chart.weekly);
+  if (!d.ready) return ["gray","日線資料不足"];
+  const reasons = [d.broke && "跌破前20日低點",d.gapDown && "向下跳空",d.lostGap && "向上缺口補完",
+    d.lost && "跌破月線",d.lostShort && "跌破十日線",d.kd===-1 && "KD 死叉",d.ma===-1 && "均線死叉"];
+  if (reasons.some(Boolean)) return ["red",reasons.filter(Boolean).join("、")];
+  if (d.weak) return ["red","月線下方且 K 低於 D"];
+  if (!w.ready || d.ratio == null) return ["gray","週線或成交量不足"];
+  const checks = [d.recentGap && "空方缺口未補",d.c<=Math.max(d.fast,d.mid,d.m) && "未站穩短均線",
+    !d.bullish && "KD 待轉強",d.macd===-1 && "MACD 死叉",d.ratio<1 && "量低於前五日均量",
+    (w.c<=w.m || w.kd===-1) && "週線待確認"];
+  return checks.some(Boolean) ? ["yellow",checks.filter(Boolean).join("、")] :
+    ["green","站上5、10、20日及20週線，KD、量能支持"];
+}
+
+const signalColors = {green:"綠",yellow:"黃",red:"紅",gray:"灰"};
+function stockLights(item,state,chart,today) {
+  const valid = state?.freshness?.status === "current" && state.market_data_complete !== false;
+  const current = !!chart?.as_of && (chart.as_of === today ||
+    (valid && chart.as_of === state.as_of && chart.as_of < today));
+  const fundamental = fundamentalLight(item, valid && item?.as_of === state?.as_of);
+  const technical = technicalLight(chart,current);
+  const [f,t] = [fundamental[0],technical[0]];
+  const advice = f==="red" ? "先複核財務風險，暫緩加碼" :
+    t==="red" ? "技術轉弱，檢查防守價位" :
+    t==="gray" || (f==="gray" && !item?.is_etf) ? "資料不足，暫不合併判斷" :
+    item?.is_etf ? "依 ETF 原定策略評估" :
+    f==="green" && t==="green" ? "列入觀察，另核對估值與籌碼" :
+    f==="yellow" ? "先釐清財報警示" : "等待技術面確認";
+  return {fundamental,technical,advice};
+}
+
+function evaluationDecisionKind(cur) {
+  if (!cur) return null;
+  const action = String(cur.action || "").toLowerCase();
+  const decision = String(cur.decision || "");
+  if (action.includes("avoid") || cur.quality_pass === false || /排除|賣出檢查|未過品質篩/.test(decision)) return "avoid";
+  if (/等待|高檔|高風險|資料不足/.test(decision)) return "watch";
+  if (action.includes("hold")) return "hold";
+  if (action.includes("accumulate") || action.includes("buy_zone") || action.includes("buy")) return "accumulate";
+  return "watch";
+}
+
+function signalUniverse(group,state,holdings,kind=evaluationDecisionKind) {
+  const map = new Map(), list = Array.isArray(state?.evaluations) ? state.evaluations : [];
+  const current = state?.freshness?.status==="current" && state.market_data_complete!==false;
+  const add = (item,label) => {
+    const symbol = String(item?.symbol||"").trim().toUpperCase();
+    if (!/^[0-9A-Z]{2,10}(\.(TW|TWO))?$/.test(symbol)) return;
+    const key = symbol.split(".")[0];
+    const row = list.find(i=>i.symbol===symbol || (!symbol.includes(".") && i.symbol?.split(".")[0]===key));
+    if (!map.has(key)) map.set(key,{...(row||{}),symbol:row?.symbol||symbol,groups:[]});
+    const labels=map.get(key).groups;
+    if (!labels.includes(label)) labels.push(label);
+  };
+  if (group==="all" || group==="holding") holdings.forEach(i=>add(i,"持股"));
+  if (current) {
+    for (const i of list) {
+      if (i.as_of!==state.as_of || i.decision_context?.executable===false) continue;
+      if ((group==="quality" || group==="all") && i.decision==="可分批研究" && i.eligible_pool && !i.is_etf) add(i,"優質股");
+      if ((group==="buy" || group==="all") && kind(i)==="accumulate") add(i,"今日買進");
+    }
+    if (group==="quality" || group==="all")
+      for (const i of state.waiting_list||[]) if (i.as_of===state.as_of) add(i,"等待");
+  }
+  return [...map.values()];
+}
+
+if (typeof module !== "undefined") module.exports = {technicalAlert,technicalFrame,openGaps,stockLights,signalUniverse,signalColors};
