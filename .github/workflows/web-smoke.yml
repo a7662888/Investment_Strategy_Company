@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "app.py"
+      - "market_context.py"
       - "etf_research.py"
       - "owner_access.py"
       - "requirements*.txt"

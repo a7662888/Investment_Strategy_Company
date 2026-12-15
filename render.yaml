@@ -10,6 +10,7 @@ services:
     buildFilter:
       paths:
         - "app.py"
+        - "market_context.py"
         - "requirements.txt"
         - "company/**"
         - "web/**"

@@ -24,3 +24,14 @@ def test_chart_uses_shares_for_mis_and_preserves_yahoo_units():
                     rows = app.merge_live_quote_into_history(symbol,rows)
                 with patch.object(app,"fetch_history",return_value=rows):
                     assert app.kline_chart_payload(symbol)["daily"]["volume"] == [123000 if mis else 123]
+
+
+def test_tpex_official_openapi_fallback():
+    import json
+    import pytest
+    row = {"Date":"1151215","SecuritiesCompanyCode":"1234",
+           "Foreign Investors include Mainland Area Investors (Foreign Dealers excluded)-Difference":"-3,000"}
+    parsed = market_context.parse("TWO_OPEN",json.dumps([row]))
+    assert parsed == {"date":"2026-12-15","shares":{"1234":-3000}}
+    with pytest.raises(ValueError):
+        market_context.parse("TWO_OPEN",json.dumps([row,{**row,"Date":"1151214"}]))
