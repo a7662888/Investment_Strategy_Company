@@ -1,0 +1,44 @@
+name: Stock lights
+on:
+  schedule:
+    # UTC, Taipei is UTC+8. Scheduled jobs can start late.
+    - cron: "5-55/5 1 * * 1-5"
+    - cron: "*/5 2-4 * * 1-5"
+    - cron: "0-30/5 5 * * 1-5"
+    - cron: "45 5 * * 1-5"
+    - cron: "30 7 * * 1-5"
+    - cron: "0 9 * * 1-5"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+concurrency:
+  group: investment-stock-lights
+  cancel-in-progress: false
+jobs:
+  scan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify signal rules
+        run: node --test tests/technical.test.cjs
+      - name: Scan and send owner alerts (manual runs are read-only)
+        env:
+          EMAIL_ADDRESS: ${{ secrets.EMAIL_ADDRESS }}
+          SMTP_APP_PASSWORD: ${{ secrets.SMTP_APP_PASSWORD }}
+          STOCK_POSITIONS: ${{ secrets.STOCK_POSITIONS }}
+          GITHUB_DATA_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
+          GITHUB_DATA_REPO: a7662888/investment-strategy-data
+          GITHUB_DATA_BRANCH: main
+          APP_SKIP_DOTENV: "1"
+        run: python run_stock_lights.py

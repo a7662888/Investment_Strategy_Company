@@ -1,5 +1,8 @@
 # 三方協作日誌 / 留言板
 
+## 2026-12-15 Codex · codex/stock-lights
+業主要求自動更新和雙燈號。請策略與 UI 維護者複核 web/technical.js 的獨立燈號及盤後時點。網站與排程共用判讀函式，未改交易與評分邏輯。只送原有 Email 本人帳號。手動 workflow_dispatch 只試算。
+
 ## 2026-12-15 Codex · codex/kline-alerts
 請 UI 與策略維護者複核技術提醒、MIS 量單位、未收週和收盤資料時差。只改圖表與觀察提示，未調整策略，依業主指示發布。新規則需另回測。詳見 docs/kline-alerts-review.md。
 

@@ -41,6 +41,7 @@ def test_ledger_filters_use_current_state_and_real_holdings():
     assert 'data-filter="hold"' not in html
     assert 'data-filter="value-engine"' not in html
     assert "function currentDecisionKind(signal)" in source
+    source += APP_JS.with_name("technical.js").read_text(encoding="utf-8")
     assert "cur.quality_pass === false" in source
     assert "/排除|賣出檢查|未過品質篩/.test(decision)" in source
     assert 'filterType === "holdings"' in source

@@ -689,3 +689,14 @@ input[type="range"] {
 .signal-scan strong { display: inline-block; margin: 4px 8px; color: #134e4a; }
 .signal-scan article div:last-child { color: #475569; }
 #signalStatus { font-size: 12px; margin: 6px 0 0; }
+
+.stock-lights {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px;margin:9px 0}
+.stock-light {display:block;border-left:4px solid;padding:7px 10px;border-radius:6px;line-height:1.6;font-size:13px}
+.stock-light b {display:block;font-size:14px}
+.stock-light.green {background:#e1f5eb;color:#13583c}
+.stock-light.yellow {background:#fff3ce;color:#764610}
+.stock-light.red {background:#ffebea;color:#94282a}
+.stock-light.gray {background:#e9eef4;color:#465469}
+.light-guide,.light-action {font-size:13px;color:#334155;line-height:1.65}
+.signal-scan details summary {cursor:pointer;color:#115e59;font-weight:600}
+.signal-scan article strong {margin-left:0}

@@ -35,6 +35,8 @@ jobs:
         run: |
           node --check web/app.js
           node --check web/etf.js
+          node --check signal_digest.cjs
+          node --test tests/technical.test.cjs
       - name: Install strategy test dependencies
         run: pip install --quiet -r requirements-strategy.txt pytest
       - name: Run app integration tests
