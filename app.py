@@ -586,14 +586,16 @@ def iso_from_tw_date(date_text: str | None) -> str | None:
     return None
 
 
-def merge_live_quote_into_history(symbol: str, rows: list[dict]) -> list[dict]:
-    if not rows or not symbol.endswith(".TW"):
+def merge_live_quote_into_history(symbol: str, rows: list[dict], *, include_otc: bool = False) -> list[dict]:
+    mis_lots = False
+    if not rows or not symbol.endswith((".TW", ".TWO") if include_otc else ".TW"):
         return rows
     latest_date = datetime.fromisoformat(rows[-1]["date"]).date()
     if (datetime.now(timezone(timedelta(hours=8))).date() - latest_date).days > 3:
         return rows
     try:
         quotes = fetch_twse_mis_quotes([symbol])
+        mis_lots = bool(quotes)
     except Exception:
         quotes = []
     if not quotes:
@@ -617,6 +619,8 @@ def merge_live_quote_into_history(symbol: str, rows: list[dict]) -> list[dict]:
         "close": f"{float(quote['regularMarketPrice']):.4f}",
         "volume": str(int(float(quote.get("volume") or 0))),
     }
+    if mis_lots:
+        merged_row["_volume_unit"] = "lots"
     if rows[-1]["date"] == quote_date:
         rows[-1] = merged_row
     elif rows[-1]["date"] < quote_date:
@@ -1002,6 +1006,11 @@ def kline_chart_payload(symbol: str, now: datetime | None = None) -> dict:
             last_error = exc
             continue
         if rows:
+            if candidate.endswith(".TWO"):
+                rows = merge_live_quote_into_history(candidate, rows, include_otc=True)
+            # MIS 累計量為張，Yahoo 歷史量為股。只在 K 線副本統一，不改策略輸入。
+            if rows[-1].get("_volume_unit") == "lots":
+                rows = [*rows[:-1], {**rows[-1], "volume": int(rows[-1]["volume"]) * 1000}]
             chart = build_chart(rows, today=taipei_now.date().isoformat() if in_session else None)
             return {"symbol": candidate, "source": "Yahoo 日線（已收盤；盤中最後一根可能為暫定價）", **chart}
     if last_error is not None:
@@ -3779,6 +3788,13 @@ def daily_refresh_status(trigger: bool = True) -> dict:
 
 
 class Handler(SimpleHTTPRequestHandler):
+    _chart_slots = threading.BoundedSemaphore(6)
+
+    def log_request(self, code="-", size="-"):
+        # Do not put portfolio symbol queries into application access logs.
+        self.log_message("%s %s %s %s", getattr(self, "command", "-"),
+                         getattr(self, "path", "").split("?", 1)[0], code, size)
+
     RETIRED_GET_ENDPOINTS = {
         "/api/discover",
         "/api/antigravity/discover",
@@ -4142,14 +4158,23 @@ class Handler(SimpleHTTPRequestHandler):
                 symbols = query.get("symbols", ["2327.TW"])[0].split(",")
                 self.send_json(fetch_quote(symbols))
                 return
+            if parsed.path == "/api/market-context":
+                from market_context import snapshot
+                self.send_json(snapshot())
+                return
             if parsed.path == "/api/kline-chart":
                 # 個股 K 線圖：日線＋週線的 K 棒、均線、量、KD、MACD。只畫圖，不改判定、不進排序。
+                if not self._chart_slots.acquire(timeout=1):
+                    self.send_json({"error": "行情忙碌，請稍後再試"}, HTTPStatus.TOO_MANY_REQUESTS)
+                    return
                 try:
                     self.send_json(kline_chart_payload(query.get("symbol", [""])[0]))
                 except ValueError as exc:
                     self.send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
                 except Exception as exc:  # noqa: BLE001 - 上游行情失敗時回報錯誤，不讓整頁壞掉
-                    self.send_json({"error": f"K 線資料暫時讀不到：{exc}"}, HTTPStatus.BAD_GATEWAY)
+                    self.send_json({"error": "K 線資料暫時讀不到，請核對代號或稍後再試"}, HTTPStatus.BAD_GATEWAY)
+                finally:
+                    self._chart_slots.release()
                 return
             if parsed.path == "/api/history":
                 symbol = query.get("symbol", ["2327.TW"])[0]
