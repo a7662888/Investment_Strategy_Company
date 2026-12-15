@@ -3728,7 +3728,11 @@ function heldBadge(symbol) {
 
 // 分頁顯示的是「今天應該怎麼做」，不是歷史卡凍結時的 action。
 // quality fail / 排除 / 賣出檢查一律歸入今日排除，避免 action=watch 掩蓋硬篩失敗。
-function currentDecisionKind(signal, cur = currentEvaluation(signal.symbol)) {
+function currentDecisionKind(signal) {
+  return evaluationDecisionKind(currentEvaluation(signal.symbol));
+}
+
+function evaluationDecisionKind(cur) {
   if (!cur) return null;
   const action = String(cur.action || "").toLowerCase();
   const decision = String(cur.decision || "");
@@ -5037,7 +5041,7 @@ function scanItems(group, state) {
   if (!state || state.freshness?.status !== "current" || state.market_data_complete === false) return [];
   const current = asArray(state.evaluations).filter(item =>
     item.as_of === state.as_of && item.decision_context?.executable !== false);
-  if (group === "buy") return current.filter(item => currentDecisionKind(item,item) === "accumulate");
+  if (group === "buy") return current.filter(item => evaluationDecisionKind(item) === "accumulate");
   return [...current.filter(i=>i.decision === "可分批研究" && i.eligible_pool && !i.is_etf),
     ...asArray(state.waiting_list).filter(i=>i.as_of===state.as_of)];
 }
@@ -5080,7 +5084,7 @@ async function scanSignals() {
         if (version !== scanVersion) return;
         const a = technicalAlert(chart,ctx,taipeiDateString());
         const head = document.createElement("strong");
-        head.textContent = a.title.startsWith("進場觀察") && (group === "holding" || currentDecisionKind(item,item) !== "accumulate")
+        head.textContent = a.title.startsWith("進場觀察") && (group === "holding" || evaluationDecisionKind(item) !== "accumulate")
           ? "技術轉強｜請另核對今日買進條件" : a.title;
         line.append(head);
         for (const text of [`日線 ${chart.as_of}｜${a.day}`,`週線含本週｜${a.week}`,a.flow]) {
