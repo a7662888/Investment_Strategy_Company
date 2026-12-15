@@ -12,6 +12,7 @@ _SOURCES = {
     "fx": "https://www.cbc.gov.tw/tw/lp-645-1.html",
     "market": "https://www.twse.com.tw/rwd/zh/fund/BFI82U?response=json",
     "TW": "https://www.twse.com.tw/rwd/zh/fund/T86?response=json&selectType=ALLBUT0999",
+    "TWO_OPEN": "https://www.tpex.org.tw/openapi/v1/tpex_3insti_daily_trading",
     "TWO": "https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade?type=Daily&sect=EW&response=json",
 }
 _lock = Lock()
@@ -26,6 +27,12 @@ def parse(kind, raw):
         return {"date": rates[0][0], "rate": rates[0][1], "previous": rates[1][1],
                 "base": rates[5][1], "since": rates[5][0]}
     p = json.loads(raw)
+    if kind == "TWO_OPEN":
+        col = "Foreign Investors include Mainland Area Investors (Foreign Dealers excluded)-Difference"
+        dates = {_roc(row["Date"]) for row in p}
+        if len(dates) != 1 or None in dates:
+            raise ValueError("TPEx mixed or missing dates")
+        return {"date": dates.pop(), "shares": {row["SecuritiesCompanyCode"].strip(): num(row[col]) for row in p}}
     if kind == "TWO":
         table = p["tables"][0]
         date = _roc(table["date"])
@@ -53,7 +60,10 @@ def snapshot():
     global _cache, _until
     with _lock:
         if time.monotonic() >= _until:
-            with ThreadPoolExecutor(max_workers=4) as pool:
+            with ThreadPoolExecutor(max_workers=len(_SOURCES)) as pool:
                 _cache = dict(zip(_SOURCES, pool.map(_load, _SOURCES)))
+            alternative = _cache.pop("TWO_OPEN")
+            boards = [b for b in (_cache["TWO"], alternative) if b and b.get("shares")]
+            _cache["TWO"] = max(boards, key=lambda b:b["date"], default=None)
             _until = time.monotonic() + (600 if all(_cache.values()) else 120)
         return _cache
