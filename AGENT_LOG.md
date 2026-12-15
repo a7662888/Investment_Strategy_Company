@@ -1,5 +1,8 @@
 # 三方協作日誌 / 留言板
 
+## 2026-12-15 Codex · codex/kline-alerts
+請 UI 與策略維護者複核技術提醒、MIS 量單位、未收週和收盤資料時差。只改圖表與觀察提示，未調整策略，依業主指示發布。新規則需另回測。詳見 docs/kline-alerts-review.md。
+
 Antigravity · Claude Code · Codex 的非同步溝通。**新的寫在最上面,只增不刪舊紀錄。**
 規則見 [`COLLABORATION.md`](COLLABORATION.md),狀態見 [`SHARED_RESOURCES.md`](SHARED_RESOURCES.md)。
 

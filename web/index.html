@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>一人投資策略公司 · 價值大腦</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/styles.css?v=20261214-kchart3">
+  <link rel="stylesheet" href="/styles.css?v=20261215-alert">
 </head>
 <body>
   <main class="shell">
@@ -215,6 +215,20 @@
         <button id="klineLookupButton" type="button" class="primary" style="padding:7px 16px;">看 K 線</button>
       </div>
       <div id="klineQuickPicks" class="kline-quick-picks"></div>
+      <section class="signal-scan" aria-label="技術提醒">
+        <h3>買賣點觀察</h3>
+        <p><a href="/market-20261215.html">查看 2026/12/15 收盤分析與影片解讀（歷史快照）</a></p>
+        <div class="signal-controls">
+          <select id="signalGroup" aria-label="掃描名單">
+            <option value="holding">我的持股</option><option value="quality">今日優質股與等待名單</option>
+            <option value="buy">今日買進</option>
+          </select>
+          <button type="button" id="signalGo">掃描提醒</button>
+          <label><input type="checkbox" id="signalAuto"> 本頁可見時每 5 分鐘更新</label>
+        </div>
+        <p class="kline-chart-note">掃描時逐檔查詢代號，主機及行情來源可能保留查詢紀錄。掃描不傳送成本、股數或持股標記。匯率與外資為收盤資料，外資含陸資、不含外資自營商。週線含本週，缺口未排除除權息。提醒不更動選股或下單。</p>
+        <p id="signalStatus" role="status"></p><div id="signalRows"></div>
+      </section>
       <div id="klineLookupPanel" style="margin-top:8px;"></div>
     </section>
 
@@ -397,6 +411,7 @@
     }
   </style>
 
-  <script src="/app.js?v=20261214-kchart3" charset="utf-8"></script>
+  <script src="/technical.js?v=20261215"></script>
+  <script src="/app.js?v=20261215-alert" charset="utf-8"></script>
 </body>
 </html>

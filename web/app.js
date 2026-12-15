@@ -257,6 +257,7 @@ async function configurePositionCloud() {
 }
 
 function acceptPositionToken(token, expiresIn = null) {
+  resetSignalScan();
   positionSyncGeneration++;
   brokerSyncGeneration++;
   clearPortfolioNav("連接已變更，正在重新讀取私有紀錄。");
@@ -270,6 +271,7 @@ function acceptPositionToken(token, expiresIn = null) {
 
 function requireOwnerReconnect(token) {
   if (token && token !== positionSyncToken()) return;
+  resetSignalScan();
   browserStore.removeItem(POSITION_SYNC_TOKEN_KEY);
   browserStore.removeItem(POSITION_SYNC_EXPIRY_KEY);
   brokerInventory = null;
@@ -3726,8 +3728,7 @@ function heldBadge(symbol) {
 
 // 分頁顯示的是「今天應該怎麼做」，不是歷史卡凍結時的 action。
 // quality fail / 排除 / 賣出檢查一律歸入今日排除，避免 action=watch 掩蓋硬篩失敗。
-function currentDecisionKind(signal) {
-  const cur = currentEvaluation(signal.symbol);
+function currentDecisionKind(signal, cur = currentEvaluation(signal.symbol)) {
   if (!cur) return null;
   const action = String(cur.action || "").toLowerCase();
   const decision = String(cur.decision || "");
@@ -4734,8 +4735,9 @@ document.addEventListener("visibilitychange", () => {
 // 只畫圖，不改判定、不進排序。資料：/api/kline-chart（Yahoo 已收盤日線；週線由日線合成）。
 // 台股慣例：紅 K 上漲、綠 K 下跌。
 const KLINE_UP = "#d93025", KLINE_DOWN = "#188038";
-const KLINE_MA_COLOR = {ma5: "#f59e0b", ma20: "#2563eb", ma60: "#7c3aed"};
-const klineChartCache = {};
+const KLINE_MA_COLOR = {ma5: "#f59e0b", ma10: "#0f766e", ma20: "#2563eb", ma60: "#7c3aed"};
+const klineChartCache = Object.create(null);
+const klineFetchedAt = Object.create(null);
 // 盤中報價會讓卡片重畫；記住哪些圖是打開的，重畫後保持打開（資料走快取，不會重抓）。
 const klineOpenBoxes = new Set();
 
@@ -4750,11 +4752,15 @@ function klineChartBlock(symbol, ctx = "card", open = null, labelHtml = null) {
 
 async function fetchKlineChart(symbol) {
   const key = String(symbol).toUpperCase();
-  if (!klineChartCache[key]) {
-    klineChartCache[key] = fetch(`/api/kline-chart?symbol=${encodeURIComponent(key)}`)
+  if (!klineChartCache[key] || Date.now() - klineFetchedAt[key] >= 300000) {
+    klineFetchedAt[key] = Date.now();
+    klineChartCache[key] = fetch(`/api/kline-chart?symbol=${encodeURIComponent(key)}`, {cache:"no-store", signal: AbortSignal.timeout(25000)})
       .then(async res => {
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        for (const frame of [data.daily,data.weekly]) {
+          if (frame?.close) frame.ma10 = tenPeriodMA(frame.close);
+        }
         return data;
       })
       .catch(err => { delete klineChartCache[key]; throw err; });
@@ -4784,7 +4790,7 @@ function klineChartSvg(s) {
   // 副圖上方留 14px 放標題，避免標題壓到線或量柱
   const scale = ([top, h], lo, hi, padTop = 0) => v => top + h - (v - lo) / ((hi - lo) || 1) * (h - padTop);
 
-  const priceVals = finite([...s.high, ...s.low, ...s.ma5, ...s.ma20, ...s.ma60]);
+  const priceVals = finite([...s.high, ...s.low, ...s.ma5, ...s.ma10, ...s.ma20, ...s.ma60]);
   let pLo = Math.min(...priceVals), pHi = Math.max(...priceVals);
   const pad = (pHi - pLo) * 0.04 || pHi * 0.02 || 1; pLo -= pad; pHi += pad;
   const yP = scale(panes.price, pLo, pHi);
@@ -4832,7 +4838,7 @@ function klineChartSvg(s) {
       out += `<rect x="${(x - bodyW / 2).toFixed(1)}" y="${Math.min(hy, zy).toFixed(1)}" width="${bodyW.toFixed(1)}" height="${Math.max(0.5, Math.abs(hy - zy)).toFixed(1)}" fill="${s.hist[i] >= 0 ? KLINE_UP : KLINE_DOWN}" opacity="0.6"/>`;
     }
   }
-  out += line(s.ma5, yP, KLINE_MA_COLOR.ma5) + line(s.ma20, yP, KLINE_MA_COLOR.ma20) + line(s.ma60, yP, KLINE_MA_COLOR.ma60);
+  out += line(s.ma5, yP, KLINE_MA_COLOR.ma5) + line(s.ma10, yP, KLINE_MA_COLOR.ma10) + line(s.ma20, yP, KLINE_MA_COLOR.ma20) + line(s.ma60, yP, KLINE_MA_COLOR.ma60);
   out += line(s.k, yK, "#f59e0b") + line(s.d, yK, "#2563eb");
   out += line(s.dif, yM, "#f59e0b") + line(s.dea, yM, "#2563eb");
   // 面板標題
@@ -4851,7 +4857,7 @@ function klineInfoLine(s, i) {
   const chg = prev ? (c / prev - 1) * 100 : null;
   const color = chg == null ? "#334155" : chg >= 0 ? KLINE_UP : KLINE_DOWN;
   return `<b>${escapeHtml(s.date[i])}</b>　開 ${klineNum(s.open[i])} 高 ${klineNum(s.high[i])} 低 ${klineNum(s.low[i])} 收 <b style="color:${color}">${klineNum(c)}${chg == null ? "" : `（${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%）`}</b>　量 ${klineVolumeText(s.volume[i])}<br>`
-    + `<span style="color:${KLINE_MA_COLOR.ma5}">MA5 ${klineNum(s.ma5[i])}</span>　<span style="color:${KLINE_MA_COLOR.ma20}">MA20 ${klineNum(s.ma20[i])}</span>　<span style="color:${KLINE_MA_COLOR.ma60}">MA60 ${klineNum(s.ma60[i])}</span>　K ${klineNum(s.k[i], 0)}／D ${klineNum(s.d[i], 0)}　DIF ${klineNum(s.dif[i])}／訊號 ${klineNum(s.dea[i])}`;
+    + `<span style="color:${KLINE_MA_COLOR.ma5}">MA5 ${klineNum(s.ma5[i])}</span>　<span style="color:${KLINE_MA_COLOR.ma10}">MA10 ${klineNum(s.ma10[i])}</span>　<span style="color:${KLINE_MA_COLOR.ma20}">MA20 ${klineNum(s.ma20[i])}</span>　<span style="color:${KLINE_MA_COLOR.ma60}">MA60 ${klineNum(s.ma60[i])}</span>　K ${klineNum(s.k[i], 0)}／D ${klineNum(s.d[i], 0)}　DIF ${klineNum(s.dif[i])}／訊號 ${klineNum(s.dea[i])}`;
 }
 
 // 展開時一併列出的技術分析結論：日線、週線各自的方向與訊號、日週一致性、價位相對均線。
@@ -4878,7 +4884,11 @@ function klineTechAnalysis(data) {
   }
   const agree = data.agreement || "資料不足";
   const agreeColor = agree.includes("同步轉強") ? "#137333" : agree.includes("同步偏弱") ? "#b91c1c" : "#334155";
+  const alert = technicalAlert(data, data.context, taipeiDateString());
   return `<div class="kline-tech">
+      <strong>${escapeHtml(alert.title)}</strong>
+      <div>日｜${escapeHtml(alert.day)}</div><div>週（含本週）｜${escapeHtml(alert.week)}</div>
+      <div>${escapeHtml(alert.flow)}</div>
       <div class="kline-tech-head">技術分析（資料到 ${escapeHtml(data.as_of || "—")}）：<b style="color:${agreeColor};">${escapeHtml(agree)}</b></div>
       <div>日線：${dirHtml(d.summary)}</div>
       <div>週線：${dirHtml(w.summary)}</div>
@@ -4897,7 +4907,7 @@ function renderKlineChartInto(body, data, tf) {
       <button type="button" data-tf="weekly" class="${tf === "weekly" ? "active" : ""}">週線（約兩年）</button>
       <span class="kline-chart-dir">${tf === "weekly" ? "週" : "日"}線目前：${dir}</span>
     </div>
-    <div class="kline-chart-legend"><span style="color:${KLINE_UP}">■ 紅 K 漲</span><span style="color:${KLINE_DOWN}">■ 綠 K 跌</span><span style="color:${KLINE_MA_COLOR.ma5}">— MA5</span><span style="color:${KLINE_MA_COLOR.ma20}">— MA20</span><span style="color:${KLINE_MA_COLOR.ma60}">— MA60</span></div>
+    <div class="kline-chart-legend"><span style="color:${KLINE_UP}">■ 紅 K 漲</span><span style="color:${KLINE_DOWN}">■ 綠 K 跌</span><span style="color:${KLINE_MA_COLOR.ma5}">— MA5</span><span style="color:${KLINE_MA_COLOR.ma10}">— MA10</span><span style="color:${KLINE_MA_COLOR.ma20}">— MA20</span><span style="color:${KLINE_MA_COLOR.ma60}">— MA60</span></div>
     <div class="kline-chart-info">${klineInfoLine(s, s.date.length - 1)}</div>
     ${klineChartSvg(s)}
     <p class="kline-chart-note">${escapeHtml(data.symbol || "")}，資料到 ${escapeHtml(data.as_of || "—")}${escapeHtml(partial)}。週線最後一根是本週至今。手指或滑鼠移到圖上可看當天數字。只作技術面參考，不改判定、不進排序；回測顯示等 KD、MACD 轉強再買，平均沒有勝過當天就買。</p>`;
@@ -4925,7 +4935,8 @@ async function loadKlineChart(box) {
   box.dataset.loading = "1";
   body.innerHTML = `<p class="kline-chart-note">讀取 ${escapeHtml(symbol)} 的 K 線…</p>`;
   try {
-    const data = await fetchKlineChart(symbol);
+    const [chart,context] = await Promise.all([fetchKlineChart(symbol), marketContext()]);
+    const data = {...chart,context};
     box.dataset.loaded = "1";
     renderKlineChartInto(body, data, "daily");
   } catch (err) {
@@ -4999,3 +5010,101 @@ function lookupKlineChart() {
   const box = panel.querySelector(".kline-chart-box");
   if (box) loadKlineChart(box);
 }
+
+let contextRequest, contextUntil = 0;
+function marketContext() {
+  if (Date.now() >= contextUntil) {
+    contextUntil = Date.now() + 120000;
+    contextRequest = fetch("/api/market-context", {cache:"no-store", signal:AbortSignal.timeout(8000)})
+      .then(readJson).catch(() => null);
+  }
+  return contextRequest;
+}
+
+let scanVersion = 0, scanRunning = false;
+function resetSignalScan() {
+  scanVersion++;
+  scanRunning = false;
+  if (!$("signalGo")) return;
+  $("signalGo").disabled = false;
+  $("signalAuto").checked = false;
+  $("signalRows").replaceChildren();
+  $("signalStatus").textContent = "";
+}
+
+function scanItems(group, state) {
+  if (group === "holding") return effectiveHoldings();
+  if (!state || state.freshness?.status !== "current" || state.market_data_complete === false) return [];
+  const current = asArray(state.evaluations).filter(item =>
+    item.as_of === state.as_of && item.decision_context?.executable !== false);
+  if (group === "buy") return current.filter(item => currentDecisionKind(item,item) === "accumulate");
+  return [...current.filter(i=>i.decision === "可分批研究" && i.eligible_pool && !i.is_etf),
+    ...asArray(state.waiting_list).filter(i=>i.as_of===state.as_of)];
+}
+
+async function scanSignals() {
+  if (scanRunning) return;
+  const group = $("signalGroup").value, version = ++scanVersion;
+  const rows = $("signalRows"), status = $("signalStatus");
+  scanRunning = $("signalGo").disabled = true;
+  status.textContent = "更新名單中…";
+  const state = group === "holding" ? dailyValueState : await fetchValueCurrent(true).catch(()=>null);
+  if (version !== scanVersion) return;
+  const items = new Map();
+  for (const item of scanItems(group,state)) {
+    const symbol = String(item.symbol || "").trim().toUpperCase();
+    if (/^[0-9A-Z]{2,10}(\.(TW|TWO))?$/.test(symbol)) items.set(symbol, item);
+  }
+  rows.replaceChildren();
+  if (!items.size) {
+    scanRunning = $("signalGo").disabled = false;
+    status.textContent = group === "holding" ? "沒有可用的持股，請確認庫存或手動清單。" : "沒有符合條件的標的，或最新評估尚未完成。";
+    return;
+  }
+  const queue = [...items], context = marketContext();
+  let done = 0, errors = 0;
+  const stamp = group === "holding" ? "持股" : `評估日 ${state.as_of}`;
+  const progress = () => { status.textContent = `${stamp} · 已掃描 ${done}/${items.size} · 失敗 ${errors} · ${new Date().toLocaleTimeString("zh-TW")}`; };
+  progress();
+  async function worker() {
+    while (version === scanVersion && queue.length) {
+      const [symbol,item] = queue.shift();
+      const line = document.createElement("article"), button = document.createElement("button");
+      button.type = "button";
+      button.dataset.klinePick = symbol;
+      button.textContent = [symbol,item.name,item.decision].filter(Boolean).join(" ");
+      line.append(button);
+      try {
+        delete klineChartCache[symbol];
+        const [chart,ctx] = await Promise.all([fetchKlineChart(symbol),context]);
+        if (version !== scanVersion) return;
+        const a = technicalAlert(chart,ctx,taipeiDateString());
+        const head = document.createElement("strong");
+        head.textContent = a.title.startsWith("進場觀察") && (group === "holding" || currentDecisionKind(item,item) !== "accumulate")
+          ? "技術轉強｜請另核對今日買進條件" : a.title;
+        line.append(head);
+        for (const text of [`日線 ${chart.as_of}｜${a.day}`,`週線含本週｜${a.week}`,a.flow]) {
+          const p = document.createElement("div");
+          p.textContent = text;
+          line.append(p);
+        }
+      } catch {
+        if (version !== scanVersion) return;
+        errors++;
+        line.append("行情暫時無法取得");
+      }
+      rows.append(line);
+      done++;
+      progress();
+    }
+  }
+  try { await Promise.all([worker(),worker()]); }
+  finally { if (version === scanVersion) scanRunning = $("signalGo").disabled = false; }
+}
+
+$("signalGo")?.addEventListener("click", scanSignals);
+$("signalGroup")?.addEventListener("change", resetSignalScan);
+$("signalAuto")?.addEventListener("change", e => { if (e.target.checked) scanSignals(); });
+setInterval(() => {
+  if (!document.hidden && $("signalAuto")?.checked) scanSignals();
+}, 300000);

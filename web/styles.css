@@ -678,3 +678,14 @@ input[type="range"] {
 .kline-pool-name { color: #0f172a; }
 .kline-pool-decision { color: var(--muted); font-size: 12px; }
 .kline-pool-row[hidden] { display: none; }
+
+.signal-scan { margin-top: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #f8fafc; color: #1e293b; }
+.signal-scan h3 { margin: 0 0 10px; font-size: 16px; }
+.signal-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+.signal-controls select, .signal-scan button { max-width: 100%; min-height: 36px; padding: 6px 10px; font-size: 13px; }
+.signal-controls input { width: auto; }
+.signal-scan :focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+.signal-scan article { padding: 12px 0; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.75; overflow-wrap: anywhere; }
+.signal-scan strong { display: inline-block; margin: 4px 8px; color: #134e4a; }
+.signal-scan article div:last-child { color: #475569; }
+#signalStatus { font-size: 12px; margin: 6px 0 0; }
