@@ -5199,7 +5199,7 @@ setInterval(()=>{
   if (d.getUTCDay()%6 && m>=540 && m<=810 && lastDailyRefresh?.trading_weekday!==false) watchOne();
 },60000);
 
-$("signalGo")?.addEventListener("click", scanSignals);
+$("signalGo")?.addEventListener("click", () => { $("scanResults").open = true; scanSignals(); });
 $("signalGroup")?.addEventListener("change", () => {
   resetSignalScan();
   if ($("signalAuto").checked) scanSignals();

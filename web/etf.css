@@ -3,3 +3,13 @@
 .table-hint{display:none}@media(max-width:600px){.table-hint{display:block;color:var(--teal);font-size:10px;background:var(--light);padding:8px 12px;margin:0}}
 .hero-note h2{color:#effbfa}
 .held-badge{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:#dcfce7;color:#166534;font-size:11px;font-weight:700}
+
+#compare .pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0}
+#compare label {display:grid;gap:6px;min-width:0;font-size:15px;font-weight:650}
+#compare select,#compare input {width:100%;min-width:0;max-width:100%;font:inherit;background:white;border:1px solid #89a6a8;border-radius:8px;padding:10px;color:var(--ink);min-height:46px}
+#compareStatus,#payback {display:block;background:var(--light);color:#135454;padding:14px;border-radius:10px;line-height:1.65}
+#comparison table {min-width:0;width:100%;table-layout:fixed;border-collapse:collapse}
+#comparison :is(th,td) {width:auto;white-space:normal;overflow-wrap:anywhere;text-align:left;padding:10px 6px;font-size:14px;line-height:1.45;border-bottom:1px solid var(--line)}
+#comparison th {color:var(--navy);background:#f0f5f5}
+#compare .fineprint {font-size:14px;line-height:1.7;color:#435966}
+@media(max-width:620px){#compare .pair {grid-template-columns:1fr}#compare select,#compare input {font-size:16px}}
