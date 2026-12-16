@@ -5080,7 +5080,7 @@ async function scanSignals() {
         if (version !== scanVersion) return;
         const a = technicalAlert(chart,ctx,taipeiDateString());
         line.insertAdjacentHTML("beforeend",lightMarkup(item,state,chart,ctx));
-        emitMarketNotice(chart);
+        emitMarketNotice(chart,a);
         const head = document.createElement("strong");
         head.textContent = a.title.startsWith("進場觀察") && (group === "holding" || evaluationDecisionKind(item) !== "accumulate")
           ? "技術轉強｜請另核對今日買進條件" : a.title;
@@ -5116,9 +5116,9 @@ async function scanSignals() {
 }
 
 const seenSignals=new Set();
-function emitMarketNotice(chart) {
+function emitMarketNotice(chart,analysis) {
   const today=taipeiDateString();
-  if (chart.as_of!==today || chart.trade_confirmed===false) return;
+  if (chart.as_of!==today || chart.trade_confirmed!==true) return;
   const event={events:[]};
   const active=$("fastSymbol")?.value?.split(".")[0];
   if ($("fastWatch")?.checked && active===chart.symbol.split(".")[0]) {
@@ -5126,9 +5126,11 @@ function emitMarketNotice(chart) {
   }
   if (analysis.risk) event.events.push("技術轉弱");
   else if (analysis.rebound) event.events.push("技術轉強待確認");
-  const fresh=event.events.filter(e=>!seenSignals.has([today,chart.symbol,e].join("|")));
+  // Keep the quoted price in the message, but deduplicate by threshold.
+  const key=e=>[today,chart.symbol,e.replace(/^成交價 [^ ]+ /,"")].join("|");
+  const fresh=event.events.filter(e=>!seenSignals.has(key(e)));
   if (!fresh.length) return;
-  fresh.forEach(e=>seenSignals.add([today,chart.symbol,e].join("|")));
+  fresh.forEach(e=>seenSignals.add(key(e)));
   const message=`${chart.symbol} ${chart.last_bar_partial?"盤中暫定":"收盤"} · ${fresh.join("、")}`;
   if ($("latestSignal")) $("latestSignal").textContent="本頁最近提醒　"+message;
   if (browserStore.getItem("quote-notify")==="on" && window.Notification?.permission==="granted") {
@@ -5163,7 +5165,7 @@ async function watchOne() {
     const item=(latestSignalState||dailyValueState)?.evaluations?.find(i=>i.symbol===chart.symbol);
     $("watchResult").innerHTML=lightMarkup(item,latestSignalState||dailyValueState,chart,ctx);
     $("watchStamp").textContent=`${symbol} · ${chart.trade_confirmed===false?"未取得實際成交":chart.daily.close.at(-1)+" 元"} · 查詢 ${new Date().toLocaleTimeString("zh-TW",{timeZone:"Asia/Taipei"})}`;
-    emitMarketNotice(chart);
+    emitMarketNotice(chart,technicalAlert(chart,ctx,taipeiDateString()));
   } catch { $("watchStamp").textContent="行情未更新"; $("watchResult").replaceChildren(); }
   finally { watchBusy=false; }
 }
