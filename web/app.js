@@ -1474,7 +1474,7 @@ function bindActions() {
   });
   safeBind("dailyHistoryRefresh", loadDailyHistory);
   safeBind("klineLookupButton", lookupKlineChart);
-  $("klineLookupInput")?.addEventListener("keydown", e => { if (e.key === "Enter") lookupKlineChart(); });
+  $("klineLookupInput")?.addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); lookupKlineChart(); } });
   $("dailyHistoryDate")?.addEventListener("change", loadDailyHistoryDay);
   $("marketResearchMode")?.addEventListener("change", renderMarketResearch);
   document.addEventListener("click", event => {
@@ -4907,6 +4907,10 @@ function renderKlineChartInto(body, data, tf) {
     <div class="kline-chart-info">${klineInfoLine(s, s.date.length - 1)}</div>
     ${klineChartSvg(s)}
     <p class="kline-chart-note">${escapeHtml(data.symbol || "")}，資料到 ${escapeHtml(data.as_of || "—")}${escapeHtml(partial)}。週線最後一根是本週至今。手指或滑鼠移到圖上可看當天數字。只作技術面參考，不改判定、不進排序；回測顯示等 KD、MACD 轉強再買，平均沒有勝過當天就買。</p>`;
+  if (body.closest("#klineLookupPanel")) {
+    const analysis = body.querySelector(".kline-tech");
+    if (analysis) body.append(analysis);
+  }
   const svg = body.querySelector(".kline-svg");
   const info = body.querySelector(".kline-chart-info");
   const cross = body.querySelector(".kline-cross");
@@ -4997,12 +5001,16 @@ document.addEventListener("click", ev => {
 function lookupKlineChart() {
   const input = $("klineLookupInput"), panel = $("klineLookupPanel");
   if (!input || !panel) return;
-  const symbol = input.value.trim().toUpperCase();
+  const symbol = input.value.normalize("NFKC").trim().toUpperCase();
   if (!/^[0-9A-Z]{2,10}(\.(TW|TWO))?$/.test(symbol)) {
-    panel.innerHTML = `<p class="kline-chart-note" style="color:#b91c1c;">請輸入台股代號，例如 2330 或 6488.TWO。</p>`;
+    input.focus();
+    panel.innerHTML = `<p role="alert" class="kline-chart-note" style="color:#b91c1c;">請輸入台股代號，例如 2330 或 6488.TWO。</p>`;
     return;
   }
-  panel.innerHTML = klineChartBlock(symbol, "lookup", true);
+  input.value = symbol;
+  panel.innerHTML = klineChartBlock(symbol, "lookup", true, `📈 ${escapeHtml(symbol)}｜日線與週線 K 線圖`);
+  panel.focus({preventScroll:true});
+  input.scrollIntoView({block:"start",behavior:"instant"});
   const box = panel.querySelector(".kline-chart-box");
   if (box) loadKlineChart(box);
 }

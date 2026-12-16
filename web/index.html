@@ -211,9 +211,10 @@
       </div>
       <p style="font-size:12.5px; color:var(--muted); margin:6px 0 8px;">輸入代號看日線、週線 K 棒，以及均線、成交量、KD、MACD。下面的代號按一下就能直接看。上方「今日優質股」裡的「📈 每日評估池」可逐檔點開；候選股與持股卡片底部也有「📈 看 K 線圖」。</p>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <input id="klineLookupInput" type="text" inputmode="text" autocomplete="off" placeholder="例：2330 或 6488.TWO" style="flex:1; min-width:160px;">
-        <button id="klineLookupButton" type="button" class="primary" style="padding:7px 16px;">看 K 線</button>
+        <input id="klineLookupInput" aria-label="台股代號" enterkeyhint="search" type="text" inputmode="text" autocomplete="off" placeholder="例：2330 或 6488.TWO" style="flex:1; min-width:160px;">
+        <button id="klineLookupButton" aria-controls="klineLookupPanel" type="button" class="primary" style="padding:7px 16px;">看 K 線</button>
       </div>
+      <div id="klineLookupPanel" tabindex="-1" aria-label="個股 K 線查詢結果" role="region" style="margin-top:8px;scroll-margin-top:12px;"></div>
       <div id="klineQuickPicks" class="kline-quick-picks"></div>
       <section class="signal-scan" aria-label="技術提醒">
         <h3>買賣點觀察｜基本面、技術面、籌碼面</h3>
@@ -241,7 +242,6 @@
         <div id="watchStamp"></div><div id="watchResult"></div><p id="latestSignal" role="status"></p>
         <p id="signalStatus" role="status"></p><div id="signalRows"></div>
       </section>
-      <div id="klineLookupPanel" style="margin-top:8px;"></div>
     </section>
 
     <!-- ETF 研究候選與停扣檢查：每日盤後批次（run_etf_metrics.py） -->
@@ -424,6 +424,6 @@
   </style>
 
   <script src="/technical.js?v=20261216-ep86"></script>
-  <script src="/app.js?v=20261216-alert2" charset="utf-8"></script>
+  <script src="/app.js?v=20261216-lookup3" charset="utf-8"></script>
 </body>
 </html>
