@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>一人投資策略公司 · 價值大腦</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/styles.css?v=20261215-lights">
+  <link rel="stylesheet" href="/styles.css?v=20261216-ep86">
 </head>
 <body>
   <main class="shell">
@@ -216,8 +216,8 @@
       </div>
       <div id="klineQuickPicks" class="kline-quick-picks"></div>
       <section class="signal-scan" aria-label="技術提醒">
-        <h3>買賣點觀察｜基本面與技術面</h3>
-        <p class="light-guide">綠燈可列入觀察，黃燈等待確認，紅燈檢查風險，灰燈代表資料不足或不適用。基本面依最新財報評估，技術面依 K 線判讀；台幣與外資另列。盤中訊號可能改變。</p>
+        <h3>買賣點觀察｜基本面、技術面、籌碼面</h3>
+        <p class="light-guide">基本面與技術面綠燈可列入觀察，黃燈等待確認，紅燈檢查風險，灰燈代表資料不足或不適用。基本面依最新財報評估，技術面依 K 線判讀；台幣與外資另列。盤中訊號可能改變。</p>
         <p><a href="/market-20261215.html">查看 2026/12/15 收盤分析與影片解讀（歷史快照）</a></p>
         <div class="signal-controls">
           <select id="signalGroup" aria-label="掃描名單">
@@ -228,6 +228,17 @@
           <label><input type="checkbox" id="signalAuto"> 自動掃描（進站、盤中每 5 分鐘及盤後）</label>
         </div>
         <p class="kline-chart-note">可取消勾選停用此瀏覽器的自動掃描。掃描時逐檔查詢代號，主機及行情來源可能保留查詢紀錄。掃描不傳送成本、股數或持股標記。匯率與外資為收盤資料，外資含陸資、不含外資自營商。週線含本週，缺口未排除除權息。提醒不更動選股或下單。</p>
+        <p class="light-guide">籌碼燈只描述當日外資與投信。綠為同買、紅為同賣、黃為分歧或持平、灰為缺資料。顏色不參與評分及通知。</p>
+        <p><a href="/ep86.html">EP86 歷史檢驗｜哪些條件沒有採用？</a></p>
+        <div class="signal-controls">
+          <label>快速追蹤 <input id="fastSymbol" maxlength="11" value="0050" size="9" aria-label="快速追蹤代號"></label>
+          <label>到價上限 <input type="number" min="0.001" step="any" id="watchUpper" placeholder="選填"></label>
+          <label>到價下限 <input type="number" min="0.001" step="any" id="watchLower" placeholder="選填"></label>
+          <label><input type="checkbox" id="fastWatch"> 本頁可見時盤中每分鐘查詢</label>
+          <button id="noticeToggle" type="button">開啟瀏覽器通知</button>
+        </div>
+        <small id="noticeInfo">自動掃描會提示 KD 交叉、月線穿越與破低。到價以查詢時的成交價為準，可能漏掉兩次查詢間的穿越。價位僅保留至本頁關閉。通知可能顯示在鎖定畫面。關頁後瀏覽器停止提醒，雲端郵件可能延遲。</small>
+        <div id="watchStamp"></div><div id="watchResult"></div><p id="latestSignal" role="status"></p>
         <p id="signalStatus" role="status"></p><div id="signalRows"></div>
       </section>
       <div id="klineLookupPanel" style="margin-top:8px;"></div>
@@ -412,7 +423,7 @@
     }
   </style>
 
-  <script src="/technical.js?v=20261215-lights"></script>
-  <script src="/app.js?v=20261215-lights" charset="utf-8"></script>
+  <script src="/technical.js?v=20261216-ep86"></script>
+  <script src="/app.js?v=20261216-ep86" charset="utf-8"></script>
 </body>
 </html>

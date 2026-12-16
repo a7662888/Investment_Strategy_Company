@@ -1,5 +1,5 @@
 "use strict";
-const {stockLights,technicalAlert,signalUniverse,signalColors} = require("./web/technical.js");
+const {chipLight,stockLights,technicalAlert,signalUniverse,signalColors} = require("./web/technical.js");
 const input = JSON.parse(require("node:fs").readFileSync(0,"utf8"));
 const {state,holdings,charts,context,today,weekly}=input;
 const items=signalUniverse("all",state,holdings);
@@ -10,8 +10,9 @@ if (!charts) {
     const chart=charts[i.symbol];
     const lights=stockLights(i,state,chart,today);
     const {fundamental:[f,fr],technical:[t,tr]}=lights;
-    const current=chart?.as_of===today;
+    const current=chart?.as_of===today && chart.trade_confirmed!==false;
     const a=chart && technicalAlert(chart,context,today);
+    const [color,reason]=chipLight(i.symbol,context,chart?.as_of);
     const important=[];
     if (f==="red" && i.as_of===today) important.push("fundamental-red");
     if (current && t==="red" && a.risk) important.push("technical-red");
@@ -23,7 +24,7 @@ if (!charts) {
     const text=[`${i.symbol} ${clean(i.name)}　${clean(i.decision)}`,
       `基本面 ${signalColors[f]}燈（${i.as_of||"—"}）${clean(fr)}`,
       `技術面 ${signalColors[t]}燈（${chart?.as_of||"—"}${chart?.last_bar_partial?" 暫定":""}）${clean(tr)}`,
-      lights.advice,a?.day,weekly && a?.week && "週線｜"+a.week,a?.flow].filter(Boolean).join("\n");
+      `籌碼面 ${signalColors[color]}燈（僅描述法人方向）　${reason}`,lights.advice,a?.day,weekly && a?.week && "週線｜"+a.week,a?.flow].filter(Boolean).join("\n");
     return {symbol:i.symbol,important,text,current};
   });
   process.stdout.write(JSON.stringify(rows));

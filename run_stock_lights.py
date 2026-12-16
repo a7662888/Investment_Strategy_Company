@@ -101,6 +101,10 @@ def main():
         context = api("/api/market-context")
     except Exception:
         context = {}
+    try:
+        context["chips"] = api("/api/chips")
+    except Exception:
+        context["chips"] = {}
     with ThreadPoolExecutor(max_workers=2) as pool:
         charts = dict(zip(universe,pool.map(chart,universe)))
     rows = render(dict(data,charts=charts,context=context))

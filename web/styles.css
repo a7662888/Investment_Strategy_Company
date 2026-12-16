@@ -700,3 +700,7 @@ input[type="range"] {
 .light-guide,.light-action {font-size:13px;color:#334155;line-height:1.65}
 .signal-scan details summary {cursor:pointer;color:#115e59;font-weight:600}
 .signal-scan article strong {margin-left:0}
+
+#watchResult,#watchStamp,#latestSignal {font-size:13px;line-height:1.65;margin:6px 0;color:#344861}
+#latestSignal:not(:empty) {background:#fff0d9;border-left:3px solid #bd620e;padding:7px;color:#733605}
+#fastSymbol,#watchUpper,#watchLower {max-width:9em;padding:6px}
