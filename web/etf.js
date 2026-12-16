@@ -176,6 +176,121 @@
     (state.catalog.sources || []).forEach((source) => $('chartSources').appendChild(node('li', `${source.title}｜${datumDate(source.as_of)}｜${source.status || '使用者提供圖表'}`)));
     $('disclosure').textContent = state.catalog.disclosure || '分類候選供研究；未取得資料顯示 NA，不推測補值。';
   }
+  const annual2025 = {'0050':{fee:0.22,nav:37.13},'006208':{fee:0.23,nav:37.13}};
+  let riskKey='', riskData=null;
+  function grid(headers, rows) {
+    const table=node('table');
+    [headers,...rows].forEach((values,i)=>{
+      const tr=node('tr');
+      values.forEach((value,j)=>{
+        const cell=node(i && j ? 'td' : 'th',value);
+        if (!i || !j) cell.scope=i?'row':'col';
+        tr.append(cell);
+      });
+      table.append(tr);
+    });
+    return table;
+  }
+  function switchTrial(years, cost) {
+    return years.map(w=>{
+      const hold=w.funds[0].total;
+      const move=(100+w.funds[1].total)*(1-cost/100)-100;
+      return {year:w.end.slice(0,4),hold,move,gap:move-hold};
+    });
+  }
+  function showTrial() {
+    const field=$('switchCost'), cost=field.valueAsNumber;
+    const note=$('switchNote'), box=$('switchYears');
+    box.replaceChildren();
+    if (!field.validity.valid || !finite(cost) || cost<=0 || cost>=100) {
+      note.textContent='請輸入大於 0 且小於 100% 的一次轉倉總成本，不預設免費交易。';
+      return;
+    }
+    if (!riskData?.years?.length) {
+      note.textContent='尚無可比較的完整年度，暫不判定。';
+      return;
+    }
+    const rows=switchTrial(riskData.years,cost);
+    const gaps=rows.map(r=>r.gap);
+    const avg=gaps.reduce((a,b)=>a+b,0)/rows.length;
+    const sorted=[...gaps].sort((a,b)=>a-b);
+    const mid=(sorted[Math.floor(rows.length/2)]+sorted[Math.floor((rows.length-1)/2)])/2;
+    note.textContent='扣成本後 '+rows.filter(r=>r.gap>1e-8).length+' / '+rows.length+' 年勝過續抱，平均差 '+signed(avg)+'、中位數 '+signed(mid)+'、最差差距 '+signed(Math.min(...gaps))+' 個百分點。僅供覆核，未形成轉倉建議。';
+    box.append(grid(['年度','續抱','轉倉後','差距（百分點）'],rows.reverse().map(r=>[r.year,pct(r.hold),pct(r.move),signed(r.gap)])));
+  }
+  function showRisk() {
+    const output=$('riskValues'), stamp=$('riskStamp');
+    output.replaceChildren();
+    showTrial();
+    if (!riskData) return;
+    const w=riskData.periods[$('riskPeriod').value];
+    if (!w) {
+      stamp.textContent='這段期間共同資料不足或有異常，請改選其他期間。';
+      return;
+    }
+    const age=ageDays(w.end);
+    const caution=age===null || age<0 || age>4 || riskData.latest.some(d=>d!==w.end) ? '日期落後或不同步，僅供歷史研究。' : '';
+    stamp.textContent=w.start+' 至 '+w.end+' · '+w.n+' 個共同報酬日。'+caution;
+    const fields=[['累計含息報酬','total',pct],['最大回撤','drawdown',pct],['年化波動','volatility',pct],['Sharpe','sharpe',fmt],['Sortino','sortino',fmt]];
+    const table=grid(['市價指標',...riskData.codes],fields.map(([label,key,format])=>[label,...w.funds.map(f=>format(f[key]))]));
+    for (const i of [1,2]) {
+      w.funds.forEach((f,j)=>{
+        const bar=node('div',null,'risk-bar');
+        bar.style.width=Math.min(100,Math.abs(f[fields[i][1]]))+'%';
+        table.rows[i+1].cells[j+1].append(bar);
+      });
+    }
+    output.append(table);
+  }
+  function commonWeight(pair) {
+    if (pair.length!==2 || datumDate(pair[0]?.as_of)==='NA' || pair[0].as_of!==pair[1]?.as_of) return null;
+    const maps=pair.map(doc=>{
+      const weights=new Map();
+      for (const h of doc.holdings||[]) {
+        if (h.asset_type!=='stock') continue;
+        if (!h.code || weights.has(h.code) || !finite(h.weight_pct) || h.weight_pct<0) return null;
+        weights.set(h.code,h.weight_pct);
+      }
+      const sum=[...weights.values()].reduce((a,b)=>a+b,0);
+      return sum>0 && sum<=100.5 ? weights : null;
+    });
+    if (!maps.every(Boolean)) return null;
+    return [...maps[0]].reduce((s,[c,v])=>s+Math.min(v,maps[1].get(c)||0),0);
+  }
+  function loadRisk(funds) {
+    const key=funds.map(r=>r.code).join(',');
+    if (key===riskKey) return;
+    riskKey=key;
+    riskData=null;
+    showRisk();
+    $('riskStamp').textContent='正在比對調整收盤價…';
+    $('overlap').textContent='正在核對同日持股…';
+    $('macro').textContent='';
+    getJSON('/api/etf/risk?codes='+encodeURIComponent(key)).then(data=>{
+      if (riskKey!==key || data.codes.join(',')!==key) return;
+      riskData=data;
+      showRisk();
+    }).catch(()=>{
+      if (riskKey===key) $('riskStamp').textContent='調整收盤資料未取得，請稍後更新。';
+    });
+    if (funds.some(r=>r.market!=='tw')) {
+      $('overlap').textContent='重疊率只比較兩檔台股 ETF 的已揭露股票。';
+    } else Promise.all(funds.map(async r=>r.active ? getJSON('/api/etf/holdings?code='+encodeURIComponent(r.code)) :
+      (await getJSON('/api/etf-lookthrough?codes='+encodeURIComponent(r.code))).items[0])).then(pair=>{
+      if (riskKey!==key) return;
+      const overlap=pair.every((item,i)=>item?.code===funds[i].code) ? commonWeight(pair) : null;
+      $('overlap').textContent=overlap===null ? '缺少可核對的同日股票權重，重疊率待查。兩檔基準日 '+pair.map(r=>datumDate(r?.as_of)).join(' / ')+'。' :
+        pair[0].as_of+(ageDays(pair[0].as_of)>4 ? ' 歷史快照 · ' : ' ')+'已揭露股票重疊 '+pct(overlap)+'。每檔共同股票取較小權重加總，不含現金與衍生品。';
+    }).catch(()=>{if(riskKey===key) $('overlap').textContent='持股未取得，無法計算重疊率。';});
+    getJSON('/api/market-context').then(({fx,market})=>{
+      if (riskKey!==key) return;
+      const change=finite(fx?.rate) && fx.base>0 ? (fx.rate/fx.base-1)*100 : null;
+      $('macro').textContent=(change===null ? '匯率待查' : fx.date+' 美元兌台幣 '+fmt(fx.rate,3)+'，較 '+fx.since+' '+signed(change,'%')+'（正值為台幣走貶）')+
+        ' · '+(finite(market?.net) ? market.date+' 上市外陸資淨買賣 '+signed(market.net/1e8,' 億元（不含外資自營商）'):'外資待查')+'。市場背景不計入轉倉結果。';
+    }).catch(()=>{if(riskKey===key) $('macro').textContent='市場背景暫缺。';});
+  }
+  $('riskPeriod').addEventListener('change',showRisk);
+  $('switchCost').addEventListener('input',showTrial);
   const selectors = [$('fundFrom'), $('fundTo')];
   function showPayback() {
     const cost = $('switchCost'), saving = $('annualSaving');
@@ -194,8 +309,10 @@
     const [left,right] = funds, screen = state.screen;
     const result = $('comparison'), status = $('compareStatus');
     result.replaceChildren();
+    $('riskLab').hidden = true;
     $('costBox').hidden = true;
     if (!left || !right || left.code === right.code) {
+      riskKey=''; riskData=null;
       status.textContent = '請選擇兩檔不同的 ETF。';
       return;
     }
@@ -226,6 +343,9 @@
       add('日均成交值（億元）',candidates.map(c => finite(c?.avg_amount_billion_twd) ? fmt(c.avg_amount_billion_twd)+'（'+c.amount_days+' 日）' : '待查'));
       add('買賣價差',candidates.map(c => finite(c?.spread_pct) ? fmt(c.spread_pct,3)+'%' : '待查'));
     }
+    add('2025 總費用率',funds.map(r => pct(annual2025[r.code]?.fee)));
+    const indexReturn=(59491.09/43273.81-1)*100;
+    add('2025 淨值追蹤差距（百分點）',funds.map(r=>signed(annual2025[r.code]?.nav-indexReturn)));
     add('經理費',funds.map(r => feeText(r.management_fee)));
     add('保管費',funds.map(r => feeText(r.custody_fee)));
     result.append(table,append(node('p',null,'detail-links'),
@@ -233,7 +353,9 @@
     const stamp = age === null || age < 0 ? '盤後日期無法確認。' : '盤後基準日 '+date+(age>3 ? '，已逾三天，僅供歷史參考。' : '。');
     status.textContent = stamp + (same ? '兩檔標示相同指數，先確認費用與交易成本。' :
       '策略不同或無法確認同一指數，請先比較資產配置、匯率與風險，暫不試算節費回收期。');
+    $('riskLab').hidden = false;
     $('costBox').hidden = !same;
+    loadRisk(funds);
     showPayback();
   }
   function setupComparison() {
@@ -262,6 +384,7 @@
     try {
       const data = await getJSON('/api/etf/catalog');
       if (!Array.isArray(data.rows)) throw new Error('資料格式不符');
+      riskKey='';
       state.catalog = data;
       state.screen = null;
       setupComparison();

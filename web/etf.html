@@ -6,8 +6,8 @@
   <meta name="description" content="追蹤台股、海外與債券ETF受益人排行、基本資料及主動式ETF官方持股異動。">
   <title>ETF 研究室 · 一人投資策略公司</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/etf.css?v=20261216-compare">
-  <script src="/etf.js?v=20261216-compare" defer></script>
+  <link rel="stylesheet" href="/etf.css?v=20261216-risk">
+  <script src="/etf.js?v=20261216-risk" defer></script>
 </head>
 <body>
   <a class="skip" href="#rankings">跳至 ETF 排行</a>
@@ -21,11 +21,20 @@
     <p id="pageStatus" class="status" role="status" aria-live="polite">正在讀取官方基本資料與集保週資料…</p>
 
     <section id="compare" class="section">
-      <div class="section-heading"><div><p class="eyebrow">ETF / 轉倉評估</p><h2>換一檔，成本多久能回收？</h2></div></div>
-      <p>先確認追蹤指數，再比較交易條件。預設為示例，可自行更換。選擇與試算只留在本頁。</p>
+      <div class="section-heading"><div><p class="eyebrow">ETF / 轉倉評估</p><h2>續抱或轉倉？</h2></div></div>
+      <p>先確認追蹤指數，再比較交易條件。預設為示例，可自行更換。比較會查詢兩個公開代號。成本與節費假設只留在本頁。</p>
       <div class="pair"><label>原 ETF<select id="fundFrom" disabled></select></label><label>比較 ETF<select id="fundTo" disabled></select></label></div>
       <p id="compareStatus" role="status">正在核對盤後資料…</p>
       <div id="comparison"></div>
+      <div id="riskLab">
+        <div class="risk-head"><h3>含息市價與風險</h3><label>比較期間 <select id="riskPeriod"><option value="1">近 1 年</option><option value="3" selected>近 3 年</option><option value="5">近 5 年</option></select></label></div>
+        <p id="riskStamp" role="status"></p><div id="riskValues"></div>
+        <p id="overlap" class="fineprint"></p><p id="macro" class="fineprint"></p>
+        <details><summary>計算方式與來源</summary>
+        <p class="fineprint">Yahoo Finance 新台幣調整收盤價近似配息再投資，取兩檔共同交易日，台北時間 15 點前排除當日。市價含折溢價，與投信淨值報酬可能不同。日報酬以 252 日年化，Sharpe 無風險利率及 Sortino 目標報酬均設為零，下行風險採全部觀察日的負報酬均方根。最大回撤為期間高點至後續低點的最大跌幅。資料過短、長缺口或單次變動超過 25% 時不列該期間。</p>
+        <p class="fineprint">2025 年歷史資料僅列已核對的 0050、006208。<a href="https://udn.com/news/story/123006/9267404">公會費用率報導</a>、<a href="https://www.yuantafunds.com/active/ETF0050/index.html">元大投信</a>、<a href="https://www.fubon.com/asset-management/FiveYear?Fd=40">富邦投信</a>。淨值含息報酬減臺灣 50 報酬指數年度報酬，使用證交所 <a href="https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20241231&amp;type=IND&amp;response=html">2024 年底</a> 與 <a href="https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20251231&amp;type=IND&amp;response=html">2025 年底</a> 指數。年度追蹤差距不代表每日追蹤誤差，也不預測未來費用。</p>
+        </details>
+      </div>
       <div id="costBox" hidden>
         <div class="pair">
           <label>一次轉倉總成本（%）<input id="switchCost" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="輸入估算值"></label>
@@ -33,6 +42,9 @@
         </div>
         <p class="fineprint">總成本含買賣手續費、適用稅負、價差與滑價，占轉倉金額的比例。年節省請用同期間、同口徑的總費用率差，或估計的年追蹤差距改善，兩者勿重複加計。輸入 0.1 代表 0.1%。</p>
         <output id="payback" aria-live="polite"></output>
+        <h3>轉倉和續抱的歷史比較</h3>
+        <p id="switchNote" role="status"></p><div id="switchYears"></div>
+        <p class="fineprint">每個完整曆年獨立測試一次。假設前一年底以收盤價轉入並扣一次總成本，持有至年底與續抱比較，期末都不賣出。費用已反映在歷史價格，不再加計假設年節省。這是事後比較，未驗證擇時策略，不發買賣通知。</p>
       </div>
       <p class="fineprint">盤後數字不代表即時可成交價。未列入候選不代表應賣出。請另核對最新公開說明書、含息績效、追蹤誤差與風險。<a href="https://investoredu.twse.com.tw/pages/TWSE_InvestmentEntry2_6.aspx?ID=2">證交所 ETF 風險說明</a></p>
     </section>
