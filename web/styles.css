@@ -704,3 +704,10 @@ input[type="range"] {
 #watchResult,#watchStamp,#latestSignal {font-size:13px;line-height:1.65;margin:6px 0;color:#344861}
 #latestSignal:not(:empty) {background:#fff0d9;border-left:3px solid #bd620e;padding:7px;color:#733605}
 #fastSymbol,#watchUpper,#watchLower {max-width:9em;padding:6px}
+
+.signal-scan > details > summary {padding:11px 0; min-height:44px; border-top:1px solid var(--line); font-size:15px}
+.signal-scan > details > p,.signal-scan > details > small {font-size:14px;line-height:1.65}
+.signal-scan .signal-controls :is(button,select,input:not([type=checkbox])) {min-height:42px;font-size:16px;max-width:100%}
+.signal-scan .signal-controls label {max-width:100%}
+.signal-scan #watchOptions input[type=number] {width:9em}
+.signal-scan #signalStatus {font-size:14px}

@@ -100,3 +100,19 @@ test("same-day watch keeps price and technical notices, deduplicates by threshol
   assert.equal(ui.latestSignal.textContent,"");
   assert.doesNotMatch(source,/emitMarketNotice\(chart\);/);
 });
+
+test("ETF payback uses percentage points and never treats missing costs as zero",()=>{
+  const src=require("node:fs").readFileSync(require.resolve("../web/etf.js"),"utf8");
+  const ui={switchCost:{valueAsNumber:NaN,validity:{valid:true}},
+            annualSaving:{valueAsNumber:0.1,validity:{valid:true}},payback:{}};
+  const env={$:id=>ui[id],finite:Number.isFinite,fmt:n=>n.toFixed(2)};
+  require("node:vm").runInNewContext(src.slice(src.indexOf("function showPayback"),src.indexOf("function compareFunds")),env);
+  env.showPayback();
+  assert.match(ui.payback.textContent,/待核對/);
+  ui.switchCost.valueAsNumber=0.3;
+  env.showPayback();
+  assert.match(ui.payback.textContent,/3.00 年/);
+  ui.annualSaving.valueAsNumber=-0.1;
+  env.showPayback();
+  assert.match(ui.payback.textContent,/無法/);
+});

@@ -176,6 +176,84 @@
     (state.catalog.sources || []).forEach((source) => $('chartSources').appendChild(node('li', `${source.title}｜${datumDate(source.as_of)}｜${source.status || '使用者提供圖表'}`)));
     $('disclosure').textContent = state.catalog.disclosure || '分類候選供研究；未取得資料顯示 NA，不推測補值。';
   }
+  const selectors = [$('fundFrom'), $('fundTo')];
+  function showPayback() {
+    const cost = $('switchCost'), saving = $('annualSaving');
+    const c = cost.valueAsNumber, a = saving.valueAsNumber;
+    let message = '費用與交易成本待核對。請填入兩項假設後再估算。';
+    if (!cost.validity.valid || !saving.validity.valid) message = '請檢查百分比範圍，轉倉成本不可為負。';
+    else if (finite(c) && finite(a)) {
+      if (a <= 0) message = '沒有正的年節省，無法靠節費回收轉倉成本。';
+      else if (!c) message = '假設轉倉零成本，請先確認是否漏計費稅與價差。';
+      else message = '簡單回收期約 ' + (c/a < 0.01 ? '不到 0.01' : fmt(c/a)) + ' 年（總成本 ÷ 年節省）。若預計持有期較短，可先比較新資金改投、原部位續持的方案。未計複利與未來費率變化。';
+    }
+    $('payback').textContent = message;
+  }
+  function compareFunds() {
+    const funds = selectors.map(el => state.catalog.rows.find(row => row.code === el.value));
+    const [left,right] = funds, screen = state.screen;
+    const result = $('comparison'), status = $('compareStatus');
+    result.replaceChildren();
+    $('costBox').hidden = true;
+    if (!left || !right || left.code === right.code) {
+      status.textContent = '請選擇兩檔不同的 ETF。';
+      return;
+    }
+    const date = datumDate(screen?.trade_date);
+    const age = ageDays(date);
+    const same = funds.every(r => r.active === false && r.plain === true && benchmarkText(r.benchmark) !== '官方資料未列')
+      && left.market === right.market && String(left.benchmark).trim() === String(right.benchmark).trim();
+    const candidates = funds.map(r => screen?.candidates?.find(c => c.code === r.code));
+    const table = node('table');
+    const add = (label,values,header=false) => {
+      const tr = node('tr'), th = node('th',label);
+      th.scope = header ? 'col' : 'row';
+      tr.append(th);
+      for (const value of values) {
+        const cell = node(header ? 'th' : 'td',value);
+        if (header) cell.scope = 'col';
+        tr.append(cell);
+      }
+      table.append(tr);
+    };
+    add('比較項目',funds.map(r => r.code+' '+r.name),true);
+    add('追蹤指數',funds.map(r => r.active ? '主動策略' : benchmarkText(r.benchmark)));
+    add('基本資料日',funds.map(r => datumDate(r.basic_as_of)));
+    if (date !== 'NA') {
+      add('研究篩選',funds.map((r,i) => candidates[i] ? '入選' : '未列入或資料不足'));
+      add('估計規模（億元）',funds.map(r => fmt(screen.latest?.[r.code]?.[0])));
+      add('預估折溢價',funds.map(r => pct(screen.latest?.[r.code]?.[1])));
+      add('日均成交值（億元）',candidates.map(c => finite(c?.avg_amount_billion_twd) ? fmt(c.avg_amount_billion_twd)+'（'+c.amount_days+' 日）' : '待查'));
+      add('買賣價差',candidates.map(c => finite(c?.spread_pct) ? fmt(c.spread_pct,3)+'%' : '待查'));
+    }
+    add('經理費',funds.map(r => feeText(r.management_fee)));
+    add('保管費',funds.map(r => feeText(r.custody_fee)));
+    result.append(table,append(node('p',null,'detail-links'),
+      ...funds.map(r => external(r.code+' 官方商品頁 ↗',r.official_url))));
+    const stamp = age === null || age < 0 ? '盤後日期無法確認。' : '盤後基準日 '+date+(age>3 ? '，已逾三天，僅供歷史參考。' : '。');
+    status.textContent = stamp + (same ? '兩檔標示相同指數，先確認費用與交易成本。' :
+      '策略不同或無法確認同一指數，請先比較資產配置、匯率與風險，暫不試算節費回收期。');
+    $('costBox').hidden = !same;
+    showPayback();
+  }
+  function setupComparison() {
+    const rows = [...state.catalog.rows].sort((a,b) => a.code.localeCompare(b.code));
+    const before = selectors.map(el => el.value);
+    selectors.forEach((el,i) => {
+      const previous = el.value;
+      el.replaceChildren(...rows.map(r => new Option(r.code+' '+r.name, r.code)));
+      el.value = rows.some(r => r.code === previous) ? previous : ['0050','006208'][i];
+      el.disabled = false;
+    });
+    if (selectors.some((el,i) => before[i] !== el.value)) $('switchCost').value = $('annualSaving').value = '';
+    compareFunds();
+  }
+  for (const el of selectors) el.addEventListener('change', () => {
+    $('switchCost').value = $('annualSaving').value = '';
+    compareFunds();
+  });
+  for (const id of ['switchCost','annualSaving']) $(id).addEventListener('input',showPayback);
+
   async function refreshCatalog() {
     if (state.catalogBusy) return;
     state.catalogBusy = true;
@@ -185,6 +263,15 @@
       const data = await getJSON('/api/etf/catalog');
       if (!Array.isArray(data.rows)) throw new Error('資料格式不符');
       state.catalog = data;
+      state.screen = null;
+      setupComparison();
+      getJSON('/api/etf/screen').then(doc => {
+        if (state.catalog !== data || !Array.isArray(doc?.candidates)) return;
+        state.screen = doc;
+        compareFunds();
+      }).catch(() => {
+        if (state.catalog === data) $('compareStatus').textContent = '盤後資料未取得，僅供基本資料比較與假設試算。';
+      });
       state.catalogLoadedAt = Date.now();
       state.dividends = await getJSON('/api/dividends').catch(() => null);
       $('catalogCount').textContent = `${data.rows.length} 檔`;
@@ -209,6 +296,7 @@
       refreshQuotes();
       if (!state.holdingsBusy) refreshHoldings();
     } catch (error) {
+      if (!state.catalog) $('compareStatus').textContent = 'ETF 清單讀取失敗，請按下方更新排行與基本資料。';
       $('pageStatus').classList.add('warning');
       $('pageStatus').textContent = `排行讀取失敗（${error.message}）${state.catalog ? '；保留先前資料，請核對基準日。' : '；暫無資料，不以零代替。'}`;
     } finally { state.catalogBusy = false; $('refreshCatalog').disabled = false; }

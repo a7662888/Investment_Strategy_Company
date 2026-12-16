@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>一人投資策略公司 · 價值大腦</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/styles.css?v=20261216-ep86">
+  <link rel="stylesheet" href="/styles.css?v=20261216-slim">
 </head>
 <body>
   <main class="shell">
@@ -29,7 +29,7 @@
     </header>
 
     <a href="/etf.html" style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;margin-bottom:16px;background:#eaf5f3;border:1px solid #bdded9;border-radius:10px;color:#087e80;text-decoration:none;flex-wrap:wrap;">
-      <span><strong>ETF 研究室</strong><span style="display:block;font-size:12px;margin-top:3px;">三類前 20 大 · 分類研究候選 · 主動 ETF 官方持股與異動</span></span>
+      <span><strong>ETF 研究室</strong><span style="display:block;font-size:12px;margin-top:3px;">轉倉比較 · 研究候選 · 主動 ETF 持股異動</span></span>
       <span style="font-size:13px;white-space:nowrap;">開始研究 ↗</span>
     </a>
 
@@ -217,20 +217,18 @@
       <div id="klineLookupPanel" tabindex="-1" aria-label="個股 K 線查詢結果" role="region" style="margin-top:8px;scroll-margin-top:12px;"></div>
       <div id="klineQuickPicks" class="kline-quick-picks"></div>
       <section class="signal-scan" aria-label="技術提醒">
-        <h3>買賣點觀察｜基本面、技術面、籌碼面</h3>
-        <p class="light-guide">基本面與技術面綠燈可列入觀察，黃燈等待確認，紅燈檢查風險，灰燈代表資料不足或不適用。基本面依最新財報評估，技術面依 K 線判讀；台幣與外資另列。盤中訊號可能改變。</p>
-        <p><a href="/market-20261215.html">查看 2026/12/15 收盤分析與影片解讀（歷史快照）</a></p>
+        <h3>個股提醒</h3>
         <div class="signal-controls">
           <select id="signalGroup" aria-label="掃描名單">
             <option value="all">全部名單（去重）</option><option value="holding">我的持股</option><option value="quality">今日優質股與等待名單</option>
             <option value="buy">今日買進</option>
           </select>
-          <button type="button" id="signalGo">掃描提醒</button>
-          <label><input type="checkbox" id="signalAuto"> 自動掃描（進站、盤中每 5 分鐘及盤後）</label>
+          <button type="button" id="signalGo">立即掃描</button>
+          <label><input type="checkbox" id="signalAuto"> 自動掃描（盤中每 5 分鐘）</label>
         </div>
-        <p class="kline-chart-note">可取消勾選停用此瀏覽器的自動掃描。掃描時逐檔查詢代號，主機及行情來源可能保留查詢紀錄。掃描不傳送成本、股數或持股標記。匯率與外資為收盤資料，外資含陸資、不含外資自營商。週線含本週，缺口未排除除權息。提醒不更動選股或下單。</p>
-        <p class="light-guide">籌碼燈只描述當日外資與投信。綠為同買、紅為同賣、黃為分歧或持平、灰為缺資料。顏色不參與評分及通知。</p>
-        <p><a href="/ep86.html">EP86 歷史檢驗｜哪些條件沒有採用？</a></p>
+        <p class="kline-chart-note">逐檔查詢會送出代號，主機及行情來源可能留存紀錄。取消勾選即可停用自動掃描。</p>
+        <p id="latestSignal" role="status"></p>
+        <details id="watchOptions"><summary>到價追蹤與瀏覽器通知</summary>
         <div class="signal-controls">
           <label>快速追蹤 <input id="fastSymbol" maxlength="11" value="0050" size="9" aria-label="快速追蹤代號"></label>
           <label>到價上限 <input type="number" min="0.001" step="any" id="watchUpper" placeholder="選填"></label>
@@ -238,9 +236,16 @@
           <label><input type="checkbox" id="fastWatch"> 本頁可見時盤中每分鐘查詢</label>
           <button id="noticeToggle" type="button">開啟瀏覽器通知</button>
         </div>
-        <small id="noticeInfo">自動掃描會提示 KD 交叉、月線穿越與破低。到價以查詢時的成交價為準，可能漏掉兩次查詢間的穿越。價位僅保留至本頁關閉。通知可能顯示在鎖定畫面。關頁後瀏覽器停止提醒，雲端郵件可能延遲。</small>
-        <div id="watchStamp"></div><div id="watchResult"></div><p id="latestSignal" role="status"></p>
-        <p id="signalStatus" role="status"></p><div id="signalRows"></div>
+        <small>關頁即停止本頁提醒。價位只留在本頁，查詢間可能漏掉短暫穿越。通知可能顯示在鎖定畫面。</small>
+        <span id="noticeInfo" role="status"></span>
+        </details>
+        <div id="watchStamp"></div><div id="watchResult"></div>
+        <details><summary>燈號、資料時間與提醒限制</summary>
+          <p>基本面和技術面綠燈列入觀察，黃燈等待，紅燈檢查風險，灰燈代表缺資料或不適用。籌碼燈只看當日外資和投信，同買綠、同賣紅、分歧或持平黃、缺資料灰，不參與評分或通知。</p>
+          <p>開啟自動掃描後，進站、盤中及盤後會查詢代號，不傳送成本、股數或持股標記。台幣和外資採收盤資料，外資含陸資、不含外資自營商。週線含本週，缺口未排除除權息。盤中訊號可能改變，郵件可能延遲。提醒不改選股也不下單。</p>
+        </details>
+        <p id="signalStatus" role="status"></p>
+        <details id="scanResults"><summary>查看逐檔燈號與技術分析</summary><div id="signalRows"></div></details>
       </section>
     </section>
 
@@ -250,7 +255,7 @@
         <h2 style="color:#6d28d9; margin:0; display:flex; align-items:center; gap:8px;"><span>🧺</span> ETF 研究候選與停扣檢查</h2>
         <span id="etfScreenStatus" class="pill" style="font-size:12px;">載入中…</span>
       </div>
-      <div id="etfScreenPanel"></div>
+      <p><a href="/etf.html#compare">比較兩檔 ETF 與轉倉成本 →</a></p><div id="etfScreenPanel"></div>
     </section>
 
     <section class="panel" id="chipSection" style="display:none;">
@@ -289,6 +294,10 @@
         <button id="dailyHistoryRefresh" type="button" title="重新讀取每日分析紀錄">重新整理</button>
       </div>
       <div id="dailyHistoryPanel"></div>
+      <details><summary>歷史研究與影片回測</summary>
+        <p><a href="/market-20261215.html">2026/12/15 收盤分析（歷史快照）</a></p>
+        <p><a href="/ep86.html">EP86 回測與未採用的條件</a></p>
+      </details>
     </section>
     <section class="panel">
       <div class="sectionHead"><h2>盤後行情排行</h2><span id="marketResearchStatus" class="pill">載入中</span></div>
@@ -423,7 +432,7 @@
     }
   </style>
 
-  <script src="/technical.js?v=20261216-ep86"></script>
-  <script src="/app.js?v=20261216-lookup3" charset="utf-8"></script>
+  <script src="/technical.js?v=20261216-slim"></script>
+  <script src="/app.js?v=20261216-slim" charset="utf-8"></script>
 </body>
 </html>

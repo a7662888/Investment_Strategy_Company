@@ -6,19 +6,36 @@
   <meta name="description" content="追蹤台股、海外與債券ETF受益人排行、基本資料及主動式ETF官方持股異動。">
   <title>ETF 研究室 · 一人投資策略公司</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/etf.css?v=20261105-1">
-  <script src="/etf.js?v=20261105-1" defer></script>
+  <link rel="stylesheet" href="/etf.css?v=20261216-compare">
+  <script src="/etf.js?v=20261216-compare" defer></script>
 </head>
 <body>
   <a class="skip" href="#rankings">跳至 ETF 排行</a>
   <header class="site-header"><a class="brand" href="/">一人投資策略公司 <span>RESEARCH</span></a><nav aria-label="主要導覽"><a href="/">價值大腦</a><a href="#rankings">人氣排行</a><a href="#active">主動持股</a></nav></header>
   <main>
     <section class="hero">
-      <div><p class="eyebrow">ETF RESEARCH / 持續追蹤</p><h1>選擇 ETF，<br>先看懂它。</h1><p class="hero-copy">從受益人排行找到研究入口，從完整持股看清配置。台股、海外、債券與主動策略，各有一套需要核對的問題。</p><div class="hero-links"><a href="#rankings" class="primary">探索前 20 大 <span aria-hidden="true">↗</span></a><a href="#guides">找我的研究方向 →</a></div></div>
+      <div><p class="eyebrow">ETF RESEARCH / 持續追蹤</p><h1>選擇 ETF，<br>先看懂它。</h1><p class="hero-copy">從受益人排行找到研究入口，從完整持股看清配置。台股、海外、債券與主動策略，各有一套需要核對的問題。</p><div class="hero-links"><a href="#compare" class="primary">比較轉倉成本 <span aria-hidden="true">↗</span></a><a href="#guides">依目的選 ETF →</a></div></div>
       <aside class="hero-note"><span class="note-icon" aria-hidden="true">◎</span><p class="eyebrow">人氣之外，多看一步</p><h2>配息 ≠ 總報酬<br>持股異動 ≠ 成交紀錄</h2><p>分類名單是研究候選；費用、含息績效與風險仍須比較。資料缺口保留 NA，讓每個數字都有來處。</p></aside>
     </section>
     <div class="stats" aria-label="資料概況"><div><span>受益人資料基準日</span><strong id="rankingDate">載入中</strong></div><div><span>收錄 ETF</span><strong id="catalogCount">—</strong></div><div><span>主動 ETF 官方持股串接</span><strong id="activeCoverage">—</strong></div><div><span>行情更新</span><strong>每 60 秒</strong><small>頁面可見時；依來源可能延遲</small></div></div>
     <p id="pageStatus" class="status" role="status" aria-live="polite">正在讀取官方基本資料與集保週資料…</p>
+
+    <section id="compare" class="section">
+      <div class="section-heading"><div><p class="eyebrow">ETF / 轉倉評估</p><h2>換一檔，成本多久能回收？</h2></div></div>
+      <p>先確認追蹤指數，再比較交易條件。預設為示例，可自行更換。選擇與試算只留在本頁。</p>
+      <div class="pair"><label>原 ETF<select id="fundFrom" disabled></select></label><label>比較 ETF<select id="fundTo" disabled></select></label></div>
+      <p id="compareStatus" role="status">正在核對盤後資料…</p>
+      <div id="comparison"></div>
+      <div id="costBox" hidden>
+        <div class="pair">
+          <label>一次轉倉總成本（%）<input id="switchCost" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="輸入估算值"></label>
+          <label>預估每年淨節省（百分點）<input id="annualSaving" type="number" inputmode="decimal" min="-100" max="100" step="any" placeholder="原檔減新檔"></label>
+        </div>
+        <p class="fineprint">總成本含買賣手續費、適用稅負、價差與滑價，占轉倉金額的比例。年節省請用同期間、同口徑的總費用率差，或估計的年追蹤差距改善，兩者勿重複加計。輸入 0.1 代表 0.1%。</p>
+        <output id="payback" aria-live="polite"></output>
+      </div>
+      <p class="fineprint">盤後數字不代表即時可成交價。未列入候選不代表應賣出。請另核對最新公開說明書、含息績效、追蹤誤差與風險。<a href="https://investoredu.twse.com.tw/pages/TWSE_InvestmentEntry2_6.aspx?ID=2">證交所 ETF 風險說明</a></p>
+    </section>
 
     <section id="rankings" class="section">
       <div class="section-heading"><div><p class="eyebrow">01 / POPULARITY</p><h2>三類 ETF 前 20 大</h2></div><button id="refreshCatalog" type="button">更新排行與基本資料 ↻</button></div>
