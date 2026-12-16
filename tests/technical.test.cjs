@@ -128,3 +128,11 @@ test("ETF switch cost reduces starting capital and overlap needs aligned holding
   assert.equal(env.commonWeight([snap(date,55),snap("2024-12-31",58)]),null);
   assert.equal(env.commonWeight([snap(date,55),snap(date,null)]),null);
 });
+
+test("ETF adjusted history warns even if both feeds lag by the same day",()=>{
+  const src=require("node:fs").readFileSync(require.resolve("../web/etf.js"),"utf8");
+  const env={};
+  require("node:vm").runInNewContext(src.slice(src.indexOf("function riskCaution"),src.indexOf("function showRisk")),env);
+  assert.match(env.riskCaution(date,[date,date],"2026-12-16",2),/尚未追上/);
+  assert.equal(env.riskCaution(date,[date,date],date,2),"");
+});
