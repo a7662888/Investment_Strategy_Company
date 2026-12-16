@@ -84,3 +84,19 @@ test("only real prints on the same day can trigger price thresholds",()=>{
  chart.trade_confirmed=false;
  assert.deepEqual(priceEvents(chart,date,12,9),[]);
 });
+
+test("same-day watch keeps price and technical notices, deduplicates by threshold",()=>{
+  const source=require("node:fs").readFileSync(require.resolve("../web/app.js"),"utf8");
+  const notice=source.slice(source.indexOf("const seenSignals="),source.indexOf('$("noticeToggle")?.addEventListener'));
+  const ui={fastSymbol:{value:"0050"},fastWatch:{checked:true},watchUpper:{value:"10"},watchLower:{value:""},latestSignal:{}};
+  const env={taipeiDateString:()=>date,$:id=>ui[id],priceEvents:require("../web/technical").priceEvents,browserStore:{getItem:()=>null}};
+  require("node:vm").runInNewContext(notice,env);
+  const chart={symbol:"0050.TW",daily:{close:[11]},trade_confirmed:true,as_of:date};
+  env.emitMarketNotice(chart,{risk:true});
+  assert.match(ui.latestSignal.textContent,/成交價 11 達上限 10、技術轉弱/);
+  ui.latestSignal.textContent="";
+  chart.daily.close.push(12);
+  env.emitMarketNotice(chart,{risk:true});
+  assert.equal(ui.latestSignal.textContent,"");
+  assert.doesNotMatch(source,/emitMarketNotice\(chart\);/);
+});
