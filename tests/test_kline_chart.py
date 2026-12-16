@@ -148,3 +148,12 @@ def test_frontend_every_evaluated_stock_has_kline_with_analysis():
     assert "data.evaluations" in pool and 'klineChartBlock(item.symbol, "pool"' in pool
     # 展開時技術分析放在圖的上方。
     assert "${klineTechAnalysis(data)}<div class=\"kline-chart-tabs\">" in js
+
+def test_lookup_result_precedes_expanding_scan_and_shows_chart_first():
+    from pathlib import Path
+    web = Path(__file__).resolve().parents[1] / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "app.js").read_text(encoding="utf-8")
+    assert html.count('id="klineLookupPanel"') == 1
+    assert html.index('id="klineLookupButton"') < html.index('id="klineLookupPanel"') < html.index('id="klineQuickPicks"') < html.index('id="signalRows"')
+    assert 'body.closest("#klineLookupPanel")' in js and "body.append(analysis)" in js
