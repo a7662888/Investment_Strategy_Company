@@ -3861,6 +3861,9 @@ class Handler(SimpleHTTPRequestHandler):
                         self.send_json(etf_research.quotes(query.get('codes', [''])[0], fetch_quote))
                     elif parsed.path == '/api/etf/holdings':
                         self.send_json(etf_research.holdings(query.get('code', [''])[0].upper()))
+                    elif parsed.path == '/api/etf/risk':
+                        import etf_risk
+                        self.send_json(etf_risk.report(query.get('codes', [''])[0], http_json))
                     elif parsed.path == '/api/etf/screen':
                         from company.model.durable_document import load_document
                         doc, storage = load_document(PROJECT / "data" / "etf" / "screen_latest.json",

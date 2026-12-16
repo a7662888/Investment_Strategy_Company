@@ -116,3 +116,15 @@ test("ETF payback uses percentage points and never treats missing costs as zero"
   env.showPayback();
   assert.match(ui.payback.textContent,/無法/);
 });
+
+test("ETF switch cost reduces starting capital and overlap needs aligned holdings",()=>{
+  const src=require("node:fs").readFileSync(require.resolve("../web/etf.js"),"utf8");
+  const env={datumDate:d=>d,finite:Number.isFinite};
+  require("node:vm").runInNewContext(src.slice(src.indexOf("function switchTrial"),src.indexOf("function loadRisk")),env);
+  const [r]=env.switchTrial([{end:"2025-12-31",funds:[{total:9},{total:10}]}],1);
+  assert.ok(Math.abs(r.gap+0.1)<1e-8);
+  const snap=(day,w)=>({as_of:day,holdings:[{code:"2330",asset_type:"stock",weight_pct:w}]});
+  assert.equal(env.commonWeight([snap(date,55),snap(date,58)]),55);
+  assert.equal(env.commonWeight([snap(date,55),snap("2024-12-31",58)]),null);
+  assert.equal(env.commonWeight([snap(date,55),snap(date,null)]),null);
+});
