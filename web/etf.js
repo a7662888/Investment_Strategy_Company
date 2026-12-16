@@ -218,6 +218,10 @@
     note.textContent='扣成本後 '+rows.filter(r=>r.gap>1e-8).length+' / '+rows.length+' 年勝過續抱，平均差 '+signed(avg)+'、中位數 '+signed(mid)+'、最差差距 '+signed(Math.min(...gaps))+' 個百分點。僅供覆核，未形成轉倉建議。';
     box.append(grid(['年度','續抱','轉倉後','差距（百分點）'],rows.reverse().map(r=>[r.year,pct(r.hold),pct(r.move),signed(r.gap)])));
   }
+  function riskCaution(end, latest, tradeDate, age) {
+    if (tradeDate && end < tradeDate) return '調整收盤價尚未追上 '+tradeDate+' 盤後資料，未以一般收盤價補值。';
+    return age===null || age<0 || age>4 || latest.some(d=>d!==end) ? '日期落後或不同步，僅供歷史研究。' : '';
+  }
   function showRisk() {
     const output=$('riskValues'), stamp=$('riskStamp');
     output.replaceChildren();
@@ -229,7 +233,8 @@
       return;
     }
     const age=ageDays(w.end);
-    const caution=age===null || age<0 || age>4 || riskData.latest.some(d=>d!==w.end) ? '日期落後或不同步，僅供歷史研究。' : '';
+    const caution=riskCaution(w.end,riskData.latest,state.screen?.trade_date,age);
+    stamp.classList.toggle('warning',Boolean(caution));
     stamp.textContent=w.start+' 至 '+w.end+' · '+w.n+' 個共同報酬日。'+caution;
     const fields=[['累計含息報酬','total',pct],['最大回撤','drawdown',pct],['年化波動','volatility',pct],['Sharpe','sharpe',fmt],['Sortino','sortino',fmt]];
     const table=grid(['市價指標',...riskData.codes],fields.map(([label,key,format])=>[label,...w.funds.map(f=>format(f[key]))]));
@@ -259,7 +264,7 @@
   }
   function loadRisk(funds) {
     const key=funds.map(r=>r.code).join(',');
-    if (key===riskKey) return;
+    if (key===riskKey) { showRisk(); return; }
     riskKey=key;
     riskData=null;
     showRisk();
