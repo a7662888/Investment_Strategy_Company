@@ -100,7 +100,8 @@ function technicalAlert(chart, context, today) {
     if (checks.some(Boolean)) d.text += "。待確認：" + checks.filter(Boolean).join("、");
   }
   if (d.ready && w.kd) title += w.kd > 0 ? " · 週 KD 暫金叉" : " · 週 KD 暫死叉";
-  if (chart.as_of !== today) title = "歷史資料｜" + chart.as_of;
+  if (chart.trade_confirmed===false) title="無最新成交｜等候實際成交價";
+  else if (chart.as_of !== today) title = "歷史資料｜" + chart.as_of;
   else if (chart.last_bar_partial) title = "盤中暫定｜" + (risk ? "可能轉弱" : rebound ? "可能轉強" : "等待收盤");
   return {title,flow,day:d.text,week:w.text,risk,rebound,pressure,known,net};
 }
@@ -124,7 +125,7 @@ function fundamentalLight(item, valid) {
 }
 
 function technicalLight(chart,valid) {
-  if (!valid || !chart) return ["gray","缺少有效交易日行情"];
+  if (!valid || !chart || chart.trade_confirmed===false) return ["gray","缺少有效交易日行情"];
   const d = technicalFrame(chart.daily), w = technicalFrame(chart.weekly);
   if (!d.ready) return ["gray","日線資料不足"];
   const reasons = [d.broke && "跌破前20日低點",d.gapDown && "向下跳空",d.lostGap && "向上缺口補完",
@@ -192,4 +193,29 @@ function signalUniverse(group,state,holdings,kind=evaluationDecisionKind) {
   return [...map.values()];
 }
 
-if (typeof module !== "undefined") module.exports = {technicalAlert,technicalFrame,openGaps,stockLights,signalUniverse,signalColors};
+
+function chipLight(symbol,ctx,day) {
+  const [code,board]=String(symbol).split(".");
+  const market=ctx?.[board], net=market?.shares?.[code], fund=market?.trust?.[code];
+  const hist=ctx?.chips, end=hist?.flow_window?.to;
+  const r=hist?.rows?.find(i=>i.code===code || i.symbol===symbol);
+  const num=x=>Number.isFinite(x)?(x>0?"+":"")+(x/1000).toLocaleString("zh-TW",{maximumFractionDigits:3}):"待公布";
+  const base=`${market?.date||"—"} 外資 ${num(net)}、投信 ${num(fund)} 張`;
+  const enough=end && end<=day && r?.flow_days>=5 && [r.foreign5,r.trust5].every(Number.isFinite);
+  const tail=enough?`。截至 ${end} 近5期占股本：外資 ${r.foreign5}%，投信 ${r.trust5}%`:"";
+  if (!day || market?.date!==day || ![net,fund].every(Number.isFinite))
+    return ["gray",base+"，尚無同日完整資料"+tail];
+  const label=net>0 && fund>0?"同買":net<0 && fund<0?"同賣":"分歧或持平";
+  return [label==="同買"?"green":label==="同賣"?"red":"yellow",label+" · "+base+tail];
+}
+
+function priceEvents(chart,today,upper,lower) {
+  const c=chart?.daily?.close?.at(-1);
+  if (!Number.isFinite(c) || chart.as_of!==today || chart.trade_confirmed!==true) return [];
+  const events=[];
+  if (upper>0 && c>=upper) events.push(`成交價 ${c} 達上限 ${upper}`);
+  if (lower>0 && c<=lower) events.push(`成交價 ${c} 達下限 ${lower}`);
+  return events;
+}
+
+if (typeof module !== "undefined") module.exports = {chipLight,priceEvents,technicalAlert,technicalFrame,openGaps,stockLights,signalUniverse,signalColors};

@@ -5011,8 +5011,9 @@ let contextRequest, contextUntil = 0;
 function marketContext() {
   if (Date.now() >= contextUntil) {
     contextUntil = Date.now() + 120000;
-    contextRequest = fetch("/api/market-context", {cache:"no-store", signal:AbortSignal.timeout(8000)})
-      .then(readJson).catch(() => null);
+    const read=path=>fetch(path,{cache:"no-store",signal:AbortSignal.timeout(14000)}).then(readJson).catch(()=>null);
+    contextRequest=Promise.all([read("/api/market-context"),read("/api/chips")])
+      .then(([market,chips])=>({...market,chips}));
   }
   return contextRequest;
 }
@@ -5032,10 +5033,11 @@ function scanItems(group,state) {
   return signalUniverse(group,state,effectiveHoldings(),evaluationDecisionKind);
 }
 
-function lightMarkup(item,state,chart) {
+function lightMarkup(item,state,chart,ctx=chart?.context) {
+  const chip=chipLight(chart?.symbol||item?.symbol,ctx,chart?.as_of);
   const lights=stockLights(item,state,chart,taipeiDateString());
   const badge=(label,[color,reason])=>`<span class="stock-light ${color}"><b>${label} · ${signalColors[color]}燈</b> ${escapeHtml(reason)}</span>`;
-  return `<div class="stock-lights">${badge("基本面",lights.fundamental)}${badge("技術面",lights.technical)}</div>
+  return `<div class="stock-lights">${badge("基本面",lights.fundamental)}${badge("技術面",lights.technical)}${badge("籌碼面",chip)}</div>
     <div class="light-action">${escapeHtml(lights.advice)} · 評估 ${escapeHtml(item?.as_of||"—")} · K 線 ${escapeHtml(chart?.as_of||"—")}${chart?.last_bar_partial?"（暫定）":""}</div>`;
 }
 
@@ -5077,7 +5079,8 @@ async function scanSignals() {
         const [chart,ctx] = await Promise.all([fetchKlineChart(symbol),context]);
         if (version !== scanVersion) return;
         const a = technicalAlert(chart,ctx,taipeiDateString());
-        line.insertAdjacentHTML("beforeend",lightMarkup(item,state,chart));
+        line.insertAdjacentHTML("beforeend",lightMarkup(item,state,chart,ctx));
+        emitMarketNotice(chart);
         const head = document.createElement("strong");
         head.textContent = a.title.startsWith("進場觀察") && (group === "holding" || evaluationDecisionKind(item) !== "accumulate")
           ? "技術轉強｜請另核對今日買進條件" : a.title;
@@ -5111,6 +5114,80 @@ async function scanSignals() {
   try { await Promise.all([worker(),worker()]); }
   finally { if (version === scanVersion) scanRunning = $("signalGo").disabled = false; }
 }
+
+const seenSignals=new Set();
+function emitMarketNotice(chart) {
+  const today=taipeiDateString();
+  if (chart.as_of!==today || chart.trade_confirmed===false) return;
+  const event={events:[]};
+  const active=$("fastSymbol")?.value?.split(".")[0];
+  if ($("fastWatch")?.checked && active===chart.symbol.split(".")[0]) {
+    event.events=priceEvents(chart,today,Number($("watchUpper").value),Number($("watchLower").value));
+  }
+  if (analysis.risk) event.events.push("技術轉弱");
+  else if (analysis.rebound) event.events.push("技術轉強待確認");
+  const fresh=event.events.filter(e=>!seenSignals.has([today,chart.symbol,e].join("|")));
+  if (!fresh.length) return;
+  fresh.forEach(e=>seenSignals.add([today,chart.symbol,e].join("|")));
+  const message=`${chart.symbol} ${chart.last_bar_partial?"盤中暫定":"收盤"} · ${fresh.join("、")}`;
+  if ($("latestSignal")) $("latestSignal").textContent="本頁最近提醒　"+message;
+  if (browserStore.getItem("quote-notify")==="on" && window.Notification?.permission==="granted") {
+    try { new Notification("台股觀察",{body:message,tag:"stock-"+chart.symbol}); } catch { $("noticeInfo").textContent="此裝置只支援頁內提醒"; }
+  }
+}
+$("noticeToggle")?.addEventListener("click",async()=>{
+  if (browserStore.getItem("quote-notify")==="on") {
+    browserStore.setItem("quote-notify","off");
+    $("noticeToggle").textContent="開啟瀏覽器通知";
+    $("noticeInfo").textContent="已關閉";
+    return;
+  }
+  if (!window.Notification || await Notification.requestPermission()!=="granted") {
+    $("noticeInfo").textContent="未取得通知權限，保留頁內提醒"; return;
+  }
+  browserStore.setItem("quote-notify","on");
+  $("noticeToggle").textContent="關閉瀏覽器通知";
+  $("noticeInfo").textContent="僅本頁開啟時通知新訊號";
+});
+if ($("noticeToggle") && browserStore.getItem("quote-notify")==="on") $("noticeToggle").textContent="關閉瀏覽器通知";
+
+let watchBusy=false;
+async function watchOne() {
+  const symbol=$("fastSymbol")?.value;
+  if (watchBusy || document.hidden || !symbol || !$("fastWatch")?.checked) return;
+  watchBusy=true;
+  try {
+    delete klineChartCache[symbol];
+    const [chart,ctx]=await Promise.all([fetchKlineChart(symbol),marketContext()]);
+    if (!$("fastWatch").checked || symbol!==$("fastSymbol").value) return;
+    const item=(latestSignalState||dailyValueState)?.evaluations?.find(i=>i.symbol===chart.symbol);
+    $("watchResult").innerHTML=lightMarkup(item,latestSignalState||dailyValueState,chart,ctx);
+    $("watchStamp").textContent=`${symbol} · ${chart.trade_confirmed===false?"未取得實際成交":chart.daily.close.at(-1)+" 元"} · 查詢 ${new Date().toLocaleTimeString("zh-TW",{timeZone:"Asia/Taipei"})}`;
+    emitMarketNotice(chart);
+  } catch { $("watchStamp").textContent="行情未更新"; $("watchResult").replaceChildren(); }
+  finally { watchBusy=false; }
+}
+$("fastWatch")?.addEventListener("change",()=>{
+  const sym=$("fastSymbol").value.trim().toUpperCase();
+  if (!/^[0-9]{4,6}[A-Z]?(\.TWO?)?$/.test(sym)) {
+    $("fastWatch").checked=false; $("watchStamp").textContent="請確認代號"; return;
+  }
+  const upper=$("watchUpper"), lower=$("watchLower");
+  if ($("fastWatch").checked && (!upper.validity.valid || !lower.validity.valid ||
+    (upper.value && lower.value && Number(upper.value)<=Number(lower.value)))) {
+    $("fastWatch").checked=false;
+    $("watchStamp").textContent="請輸入正數，且上限須高於下限"; return;
+  }
+  upper.disabled=lower.disabled=$("fastWatch").checked;
+  $("fastSymbol").value=sym;
+  $("fastSymbol").disabled=$("fastWatch").checked;
+  $("watchResult").replaceChildren(); $("watchStamp").textContent="";
+  watchOne();
+});
+setInterval(()=>{
+  const d=new Date(Date.now()+28800000),m=d.getUTCHours()*60+d.getUTCMinutes();
+  if (d.getUTCDay()%6 && m>=540 && m<=810 && lastDailyRefresh?.trading_weekday!==false) watchOne();
+},60000);
 
 $("signalGo")?.addEventListener("click", scanSignals);
 $("signalGroup")?.addEventListener("change", () => {

@@ -621,6 +621,7 @@ def merge_live_quote_into_history(symbol: str, rows: list[dict], *, include_otc:
     }
     if mis_lots:
         merged_row["_volume_unit"] = "lots"
+        merged_row["_trade"] = quote.get("priceKind","trade") == "trade"
     if rows[-1]["date"] == quote_date:
         rows[-1] = merged_row
     elif rows[-1]["date"] < quote_date:
@@ -1012,7 +1013,7 @@ def kline_chart_payload(symbol: str, now: datetime | None = None) -> dict:
             if rows[-1].get("_volume_unit") == "lots":
                 rows = [*rows[:-1], {**rows[-1], "volume": int(rows[-1]["volume"]) * 1000}]
             chart = build_chart(rows, today=taipei_now.date().isoformat() if in_session else None)
-            return {"symbol": candidate, "source": "Yahoo 日線（已收盤；盤中最後一根可能為暫定價）", **chart}
+            return {"symbol": candidate, "trade_confirmed": rows[-1].get("_trade", True), "source": "Yahoo 日線（已收盤；盤中最後一根可能為暫定價）", **chart}
     if last_error is not None:
         raise last_error
     raise ValueError(f"查不到 {text} 的日線資料")

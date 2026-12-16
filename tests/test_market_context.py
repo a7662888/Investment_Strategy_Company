@@ -32,6 +32,6 @@ def test_tpex_official_openapi_fallback():
     row = {"Date":"1151215","SecuritiesCompanyCode":"1234",
            "Foreign Investors include Mainland Area Investors (Foreign Dealers excluded)-Difference":"-3,000"}
     parsed = market_context.parse("TWO_OPEN",json.dumps([row]))
-    assert parsed == {"date":"2026-12-15","shares":{"1234":-3000}}
+    assert parsed == {"date":"2026-12-15","shares":{"1234":-3000},"trust":{"1234":None}}
     with pytest.raises(ValueError):
         market_context.parse("TWO_OPEN",json.dumps([row,{**row,"Date":"1151214"}]))

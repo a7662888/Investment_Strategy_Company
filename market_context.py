@@ -32,13 +32,15 @@ def parse(kind, raw):
         dates = {_roc(row["Date"]) for row in p}
         if len(dates) != 1 or None in dates:
             raise ValueError("TPEx mixed or missing dates")
-        return {"date": dates.pop(), "shares": {row["SecuritiesCompanyCode"].strip(): num(row[col]) for row in p}}
+        trust_col = next((k for k in p[0] if "trust" in k.lower() and "difference" in k.lower()), None)
+        return {"date": dates.pop(), "trust": {row["SecuritiesCompanyCode"].strip(): num(row.get(trust_col)) for row in p}, "shares": {row["SecuritiesCompanyCode"].strip(): num(row[col]) for row in p}}
     if kind == "TWO":
         table = p["tables"][0]
         date = _roc(table["date"])
         if not date or table["fields"][4] != "買賣超股數":
             raise ValueError("TPEx format")
         rows, col = table["data"], 4
+        ti = 13 if len(table["fields"])>13 and table["fields"][13]=="買賣超股數" else None
     else:
         date = datetime.strptime(p["date"], "%Y%m%d").date().isoformat()
         rows = p["data"]
@@ -46,7 +48,9 @@ def parse(kind, raw):
             col = p["fields"].index("買賣差額")
             return {"date": date, "net": next(num(r[col]) for r in rows if r[0] == "外資及陸資(不含外資自營商)")}
         col = p["fields"].index("外陸資買賣超股數(不含外資自營商)")
-    return {"date": date, "shares": {r[0].strip(): num(r[col]) for r in rows}}
+        ti = p["fields"].index("投信買賣超股數") if "投信買賣超股數" in p["fields"] else None
+    trust = {r[0].strip(): num(r[ti]) for r in rows if ti is not None and len(r)>ti}
+    return {"date": date, "trust": trust, "shares": {r[0].strip(): num(r[col]) for r in rows}}
 
 
 def _load(kind):

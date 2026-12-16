@@ -66,3 +66,21 @@ test("holdings are merged by code without passing position details",()=>{
   assert.equal(list[0].shares,undefined);
   assert.equal(signalUniverse("buy",{...state,freshness:{status:"stale"}},[]).length,0);
 });
+
+const {chipLight,priceEvents}=require("../web/technical");
+test("chip direction only uses same-day observations",()=>{
+ const ctx={TW:{date,shares:{1234:23000},trust:{1234:10}}};
+ const color=()=>chipLight("1234.TW",ctx,date)[0];
+ assert.equal(color(),"green");ctx.TW.trust[1234]=-1;assert.equal(color(),"yellow");
+ ctx.TW.shares[1234]=-1;assert.equal(color(),"red");
+ ctx.TW.date="2026-12-14";assert.equal(color(),"gray");
+});
+test("only real prints on the same day can trigger price thresholds",()=>{
+ const {chart}=fixture();
+ chart.trade_confirmed=true;
+ assert.equal(priceEvents(chart,date,12,9).length,1);
+ assert.equal(priceEvents(chart,date,13,12).length,1);
+ assert.equal(priceEvents(chart,"2026-12-16",12,9).length,0);
+ chart.trade_confirmed=false;
+ assert.deepEqual(priceEvents(chart,date,12,9),[]);
+});
