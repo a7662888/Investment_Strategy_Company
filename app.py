@@ -3712,8 +3712,8 @@ def daily_refresh_status(trigger: bool = True) -> dict:
     now = jobs.taipei_now()
     today = now.date().isoformat()
     state, state_storage = load_current_state()
-    flash, _ = load_intraday_flash()
-    brief, _ = load_premarket_brief()
+    flash, flash_storage = load_intraday_flash()
+    brief, brief_storage = load_premarket_brief()
 
     postclose_due, postclose_why = jobs.postclose_due(state, now)
     intraday_due, intraday_why = jobs.intraday_due(flash, now)
@@ -3767,6 +3767,9 @@ def daily_refresh_status(trigger: bool = True) -> dict:
         "state_analysis_date": (state or {}).get("analysis_date_taipei"),
         "state_storage": state_storage,
         "flash_date": (flash or {}).get("date"),
+        "flash_durable": bool(flash_storage.get("durable")),
+        "brief_date": (brief or {}).get("date"),
+        "brief_durable": bool(brief_storage.get("durable")),
         "jobs": {
             "postclose_rescreen": _describe(jobs.POSTCLOSE_JOB, postclose_due, postclose_why),
             "intraday_flash": _describe(jobs.INTRADAY_JOB, intraday_due, intraday_why),

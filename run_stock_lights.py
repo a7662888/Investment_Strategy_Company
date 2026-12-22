@@ -12,6 +12,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 from urllib.parse import quote
 
@@ -67,6 +68,15 @@ def notify(subject, body):
         smtp.send_message(msg,from_addr=address,to_addrs=[address])
 
 
+def read_value_state():
+    try:
+        return api("/api/value-current")
+    except urllib.error.HTTPError as exc:
+        # Never print response bodies or URLs from authenticated requests.
+        print(f"Value state unavailable (HTTP {exc.code})", file=sys.stderr)
+        raise
+
+
 def main():
     now = datetime.now(TAIPEI)
     day = now.date().isoformat()
@@ -87,7 +97,7 @@ def main():
     with urllib.request.urlopen(request,timeout=20) as response:
         if json.load(response).get("private") is not True:
             raise RuntimeError("private storage required")
-    state = api("/api/value-current")
+    state = read_value_state()
     try:
         symbols = [{"symbol":i["symbol"]} for i in resolve_positions()]
         degraded = not symbols
