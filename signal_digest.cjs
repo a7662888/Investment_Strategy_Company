@@ -22,9 +22,9 @@ if (!charts) {
     }
     const clean=v=>String(v||"").replace(/[\r\n\t]/g," ").slice(0,90);
     const text=[`${i.symbol} ${clean(i.name)}　${clean(i.decision)}`,
-      `基本面 ${signalColors[f]}燈（${i.as_of||"—"}）${clean(fr)}`,
-      `技術面 ${signalColors[t]}燈（${chart?.as_of||"—"}${chart?.last_bar_partial?" 暫定":""}）${clean(tr)}`,
-      `籌碼面 ${signalColors[color]}燈（僅描述法人方向）　${reason}`,lights.advice,a?.day,weekly && a?.week && "週線｜"+a.week,a?.flow].filter(Boolean).join("\n");
+      `基本面 ${signalColors[f]}（${i.as_of||"—"}）${clean(fr)}`,
+      `技術面 ${signalColors[t]}（${chart?.as_of||"—"}${chart?.last_bar_partial?" 暫定":""}）${clean(tr)}`,
+      `籌碼面 ${signalColors[color]}（僅描述法人方向）　${reason}`,`還沒買｜${lights.plan.buy}`,`已經持有｜${lights.plan.hold}`,lights.plan.watch && `關鍵價位｜${lights.plan.watch}`,a?.day,weekly && a?.week && "週線｜"+a.week,a?.flow].filter(Boolean).join("\n");
     return {symbol:i.symbol,important,text,current};
   });
   process.stdout.write(JSON.stringify(rows));

@@ -5044,9 +5044,10 @@ function scanItems(group,state) {
 function lightMarkup(item,state,chart,ctx=chart?.context) {
   const chip=chipLight(chart?.symbol||item?.symbol,ctx,chart?.as_of);
   const lights=stockLights(item,state,chart,taipeiDateString());
-  const badge=(label,[color,reason])=>`<span class="stock-light ${color}"><b>${label} · ${signalColors[color]}燈</b> ${escapeHtml(reason)}</span>`;
+  const badge=(label,[color,reason])=>`<span class="stock-light ${color}"><b>${label} · ${signalColors[color]}</b> ${escapeHtml(reason)}</span>`;
   return `<div class="stock-lights">${badge("基本面",lights.fundamental)}${badge("技術面",lights.technical)}${badge("籌碼面",chip)}</div>
-    <div class="light-action">${escapeHtml(lights.advice)} · 評估 ${escapeHtml(item?.as_of||"—")} · K 線 ${escapeHtml(chart?.as_of||"—")}${chart?.last_bar_partial?"（暫定）":""}</div>`;
+    <dl class="light-plan"><div><dt>還沒買</dt><dd>${escapeHtml(lights.plan.buy)}</dd></div><div><dt>已經持有</dt><dd>${escapeHtml(lights.plan.hold)}</dd></div>${lights.plan.watch?`<div><dt>關鍵價位</dt><dd>${escapeHtml(lights.plan.watch)}</dd></div>`:""}</dl>
+    <div class="light-action">評估 ${escapeHtml(item?.as_of||"—")} · K 線 ${escapeHtml(chart?.as_of||"—")}${chart?.last_bar_partial?"（暫定）":""}</div>`;
 }
 
 async function scanSignals() {

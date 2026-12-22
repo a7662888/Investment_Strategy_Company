@@ -1012,8 +1012,11 @@ def kline_chart_payload(symbol: str, now: datetime | None = None) -> dict:
             # MIS 累計量為張，Yahoo 歷史量為股。只在 K 線副本統一，不改策略輸入。
             if rows[-1].get("_volume_unit") == "lots":
                 rows = [*rows[:-1], {**rows[-1], "volume": int(rows[-1]["volume"]) * 1000}]
+            from company.data.official_ohlc import fill_recent
+            confirmed = rows[-1].get("_trade", True)
+            rows = fill_recent(candidate, rows, taipei_now)
             chart = build_chart(rows, today=taipei_now.date().isoformat() if in_session else None)
-            return {"symbol": candidate, "trade_confirmed": rows[-1].get("_trade", True), "source": "Yahoo 日線（已收盤；盤中最後一根可能為暫定價）", **chart}
+            return {"symbol": candidate, "trade_confirmed": rows[-1].get("_trade", confirmed), "source": "Yahoo 日線，近日缺漏以證交所補（已收盤；盤中最後一根可能為暫定價）", **chart}
     if last_error is not None:
         raise last_error
     raise ValueError(f"查不到 {text} 的日線資料")
