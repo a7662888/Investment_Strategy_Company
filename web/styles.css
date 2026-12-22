@@ -696,6 +696,11 @@ input[type="range"] {
 .stock-light.green {background:#e1f5eb;color:#13583c}
 .stock-light.yellow {background:#fff3ce;color:#764610}
 .stock-light.red {background:#ffebea;color:#94282a}
+.stock-light.na {background:#eef2ff;color:#3b4a7a}
+.light-plan {margin:9px 0;font-size:14px;line-height:1.6;color:#0f172a}
+.light-plan div {display:grid;grid-template-columns:5em 1fr;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
+.light-plan dt {font-weight:700}
+.light-plan dd {margin:0;overflow-wrap:anywhere}
 .stock-light.gray {background:#e9eef4;color:#465469}
 .light-guide,.light-action {font-size:13px;color:#334155;line-height:1.65}
 .signal-scan details summary {cursor:pointer;color:#115e59;font-weight:600}

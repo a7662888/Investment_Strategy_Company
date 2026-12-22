@@ -47,12 +47,14 @@ test("separate fundamentals from price and reject incomplete data",()=>{
   const get=(i=item)=>stockLights(i,state,chart,date);
   assert.equal(get().fundamental[0],"green");
   assert.equal(get().technical[0],"green");
-  assert.equal(get({...item,is_etf:true}).fundamental[0],"gray");
+  assert.equal(get({...item,is_etf:true}).fundamental[0],"na");
   assert.equal(get({...item,fundamentals_complete:false}).fundamental[0],"gray");
   assert.equal(get({...item,fundamental_assessment:{status:"observe"}}).fundamental[0],"yellow");
   assert.equal(get({...item,quality_pass:false}).fundamental[0],"red");
   assert.equal(get({...item,quality_pass:false}).technical[0],"green");
-  s.k=[24,19];
+  s.k=[24,19];                       // 單日 KD 死叉：黃燈提醒，不是紅燈
+  assert.deepEqual([get().technical[0],/KD 死叉/.test(get().technical[1])],["yellow",true]);
+  s.ma20=[13,13];                    // 月線下方且 K<D：結構性轉弱
   assert.equal(get().technical[0],"red");
   assert.equal(get().fundamental[0],"green");
   chart.as_of="2026-12-10";
@@ -73,7 +75,38 @@ test("chip direction only uses same-day observations",()=>{
  const color=()=>chipLight("1234.TW",ctx,date)[0];
  assert.equal(color(),"green");ctx.TW.trust[1234]=-1;assert.equal(color(),"yellow");
  ctx.TW.shares[1234]=-1;assert.equal(color(),"red");
- ctx.TW.date="2026-12-14";assert.equal(color(),"gray");
+ ctx.TW.date="2026-12-14";assert.equal(color(),"red");
+ assert.match(chipLight("1234.TW",ctx,date)[1],/2026-12-14.*最近一次公布，非今日/);
+ ctx.TW.date="2026-12-10";assert.equal(color(),"gray");
+ ctx.TW.date="2026-12-16";assert.equal(color(),"red");
+ assert.doesNotMatch(chipLight("1234.TW",ctx,date)[1],/非今日/);
+});
+test("fundamental gray names its reason and losses are not missing data",()=>{
+  const {chart}=fixture(), f=i=>stockLights(i,state,chart,date).fundamental;
+  assert.match(f({symbol:"9.TW",as_of:date})[1],/不在每日評估池/);
+  assert.match(f({...item,fundamentals_complete:false,quality_missing:["毛利率資料不足"]})[1],/未補齊：毛利率資料不足/);
+  assert.deepEqual(f({...item,roe_ttm:-10.4,fundamentals_complete:false})[0],"red");
+  assert.equal(stockLights({...item,roe_ttm:-1},{...state,freshness:{status:"stale"}},chart,date).fundamental[0],"gray");
+});
+test("title never says stronger while the light is red, and weak alone is not an event",()=>{
+  const {chart,ctx,s}=fixture();
+  Object.assign(s,{ma20:[13,13],ma5:[11,11],ma10:[11,11],k:[19,18],d:[20,20]});
+  const a=technicalAlert(chart,ctx,date);
+  assert.equal(stockLights(item,state,chart,date).technical[0],"red");
+  assert.match(a.title,/風險檢查/);
+  assert.equal(a.risk,false);
+});
+test("plan follows the formal decision, not the light",()=>{
+  const {chart,s}=fixture(), plan=(i=item)=>stockLights(i,state,chart,date).plan;
+  assert.match(plan().buy,/可開始研究/);
+  assert.match(plan({...item,decision:"等待止跌"}).buy,/不列為買進候選/);
+  assert.match(plan({...item,is_etf:true}).buy,/定期定額/);
+  assert.match(plan({symbol:"9.TW",as_of:date}).buy,/沒有當日正式評估/);
+  assert.match(plan().watch,/月線（20日均） 10/);
+  s.ma20=[13,13];
+  assert.match(plan().hold,/還在月線 13 之下/); assert.match(plan().watch,/站回月線 13/);
+  s.k=[24,19];
+  assert.match(plan().buy,/先等/); assert.match(plan().hold,/先不加碼/); assert.match(plan().watch,/站回月線 13/);
 });
 test("only real prints on the same day can trigger price thresholds",()=>{
  const {chart}=fixture();

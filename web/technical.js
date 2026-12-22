@@ -59,7 +59,7 @@ function technicalFrame(s) {
   const prior = s.low.slice(-21,-1);
   const floor = prior.length === 20 && prior.every(Number.isFinite) ? Math.min(...prior) : null;
   if (floor !== null) lines.push(`前 20 期低點 ${fmt(floor)}${last("low") < floor ? (c < floor ? "（收破）" : "（跌破後收回）") : ""}`);
-  return {text:lines.join("；"), mid, recentGap, broke:floor !== null && c < floor,
+  return {text:lines.join("；"), mid, recentGap, floor, support:gaps?.support, broke:floor !== null && c < floor,
     regained:cross("close","ma10")===1 || cross("close","ma5")===1 || gaps?.filled.some(g=>!g.up),
     lostShort:cross("close","ma10")===-1 && c<fast, kd, ma, macd, ratio, c, m, fast,
     lost:cross("close","ma20") === -1, recovered:cross("close","ma20") === 1,
@@ -86,13 +86,13 @@ function technicalAlert(chart, context, today) {
   const rebound = d.regained || d.kd === 1 || d.ma === 1 || d.recovered;
   let title = "觀察｜等待新的交叉或突破";
   if (!d.ready) title = "資料不足";
-  else if (risk) title = "風險檢查｜" + [d.broke && "收破前20日低點",d.lostShort && "跌破十日線且低於五日線",d.lost && "跌破月線",d.gapDown && "跳空下跌",d.lostGap && "上升缺口補完",d.kd===-1 && "KD 死叉",d.ma===-1 && "均線死叉"].filter(Boolean).join("、");
+  // weak（月線下方且 K<D）是紅燈狀態：標題也列風險，免得「轉強」與紅燈並存；它不是新事件，不觸發通知。
+  else if (risk || d.weak) title = "風險檢查｜" + [d.broke && "收破前20日低點",d.lostShort && "跌破十日線且低於五日線",d.lost && "跌破月線",d.gapDown && "跳空下跌",d.lostGap && "上升缺口補完",d.kd===-1 && "KD 死叉",d.ma===-1 && "均線死叉",d.weak && "月線下方且 K 低於 D"].filter(Boolean).join("、");
   else if (rebound) {
     const confirmed = !d.recentGap && d.c>Math.max(d.m,d.mid,d.fast) && d.bullish && d.ratio>=1 && d.macd!==-1 &&
       w.ready && w.c>w.m && !w.weak && w.kd!==-1 && known && net>0 && !pressure;
     title = confirmed ? "進場觀察｜量價與個股外資支持，仍須通過原選股條件" : "轉強待確認｜核對均線、量能、週線與外資";
-  } else if (d.weak) title = "偏弱｜等待收復月線及 KD 轉強";
-  else if (d.c <= d.fast) title = "觀察｜等待收盤站上五日線";
+  } else if (d.c <= d.fast) title = "觀察｜等待收盤站上五日線";
   if (d.ready) {
     const checks = [d.recentGap && "補近20日空方缺口", !d.bullish && "KD 金叉",
       d.c<=d.fast && "站上五日線", d.c<=d.mid && "站上十日線", d.c<=d.m && "站上月線",
@@ -102,7 +102,7 @@ function technicalAlert(chart, context, today) {
   if (d.ready && w.kd) title += w.kd > 0 ? " · 週 KD 暫金叉" : " · 週 KD 暫死叉";
   if (chart.trade_confirmed===false) title="無最新成交｜等候實際成交價";
   else if (chart.as_of !== today) title = "歷史資料｜" + chart.as_of;
-  else if (chart.last_bar_partial) title = "盤中暫定｜" + (risk ? "可能轉弱" : rebound ? "可能轉強" : "等待收盤");
+  else if (chart.last_bar_partial) title = "盤中暫定｜" + (risk || d.weak ? "可能轉弱" : rebound ? "可能轉強" : "等待收盤");
   return {title,flow,day:d.text,week:w.text,risk,rebound,pressure,known,net};
 }
 
@@ -110,10 +110,15 @@ function technicalAlert(chart, context, today) {
 function fundamentalLight(item, valid) {
   const assessment = item?.fundamental_assessment;
   const why = assessment?.reasons?.[0];
-  if (item?.is_etf) return ["gray","ETF 不套用個股財報"];
+  if (item?.is_etf) return ["na","ETF 不看個股財報，依配置與折溢價評估"];
+  if (valid && item && !item.fundamental_assessment) return ["gray","不在每日評估池，沒有財報判定"];
+  // 近四季合計虧損時現金轉換率無法計算，舊版因此顯示「資料不足」；虧損本身就是明確結論。
+  if (valid && Number.isFinite(item?.roe_ttm) && item.roe_ttm < 0)
+    return ["red",`近四季合計虧損（ROE ${item.roe_ttm.toFixed(1)}%）`];
   if (!valid || !item || !assessment || assessment.status === "insufficient" ||
       item.fundamentals_complete !== true || item.quality_missing?.length)
-    return ["gray","評估日期或財報資料不足"];
+    return ["gray",!valid ? "評估日期未更新" : !item ? "不在每日評估池，沒有財報判定" :
+      "財報資料未補齊" + (item.quality_missing?.length ? `：${item.quality_missing[0]}` : "")];
   if (assessment.status === "thesis_review" || item.quality_pass === false)
     return ["red",why || "未通過品質篩選，複核持有理由"];
   if (assessment.status === "pause_new") return ["red",why || "基本面警示，暫緩新增"];
@@ -128,19 +133,21 @@ function technicalLight(chart,valid) {
   if (!valid || !chart || chart.trade_confirmed===false) return ["gray","缺少有效交易日行情"];
   const d = technicalFrame(chart.daily), w = technicalFrame(chart.weekly);
   if (!d.ready) return ["gray","日線資料不足"];
-  const reasons = [d.broke && "跌破前20日低點",d.gapDown && "向下跳空",d.lostGap && "向上缺口補完",
-    d.lost && "跌破月線",d.lostShort && "跌破十日線",d.kd===-1 && "KD 死叉",d.ma===-1 && "均線死叉"];
+  // 紅燈只留結構性跌破。2017–2026 母池回測（docs/lights_backtest_20261223.md）：KD 死叉、跌破十日線、
+  // 向下跳空、補完向上缺口這些單日訊號之後的平均表現並不差，改列黃燈提醒。
+  const reasons = [d.broke && "跌破前20日低點",d.lost && "跌破月線",d.ma===-1 && "均線死叉",
+    d.weak && "月線下方且 K 低於 D"];
   if (reasons.some(Boolean)) return ["red",reasons.filter(Boolean).join("、")];
-  if (d.weak) return ["red","月線下方且 K 低於 D"];
   if (!w.ready || d.ratio == null) return ["gray","週線或成交量不足"];
-  const checks = [d.recentGap && "空方缺口未補",d.c<=Math.max(d.fast,d.mid,d.m) && "未站穩短均線",
-    !d.bullish && "KD 待轉強",d.macd===-1 && "MACD 死叉",d.ratio<1 && "量低於前五日均量",
+  const checks = [d.gapDown && "向下跳空",d.lostGap && "向上缺口補完",d.lostShort && "跌破十日線",
+    d.kd===-1 && "KD 死叉",d.recentGap && !d.gapDown && "空方缺口未補",d.c<=Math.max(d.fast,d.mid,d.m) && "未站穩短均線",
+    !d.bullish && d.kd!==-1 && "KD 待轉強",d.macd===-1 && "MACD 死叉",d.ratio<1 && "量低於前五日均量",
     (w.c<=w.m || w.kd===-1) && "週線待確認"];
   return checks.some(Boolean) ? ["yellow",checks.filter(Boolean).join("、")] :
     ["green","站上5、10、20日及20週線，KD、量能支持"];
 }
 
-const signalColors = {green:"綠",yellow:"黃",red:"紅",gray:"灰"};
+const signalColors = {green:"綠燈",yellow:"黃燈",red:"紅燈",gray:"灰燈",na:"不適用"};
 function stockLights(item,state,chart,today) {
   const valid = state?.freshness?.status === "current" && state.market_data_complete !== false;
   const current = !!chart?.as_of && (chart.as_of === today ||
@@ -154,7 +161,35 @@ function stockLights(item,state,chart,today) {
     item?.is_etf ? "依 ETF 原定策略評估" :
     f==="green" && t==="green" ? "列入觀察，另核對估值與籌碼" :
     f==="yellow" ? "先釐清財報警示" : "等待技術面確認";
-  return {fundamental,technical,advice};
+  return {fundamental,technical,advice,plan:positionPlan(item,valid && item?.as_of===state?.as_of,technical,current ? chart : null)};
+}
+
+// 白話建議：買不買由價值引擎的正式判定決定，技術面只影響「現在動手還是再等」；籌碼不參與。
+// 價位都是圖上算得出來的事實（均線、前低、缺口），不是預測。
+function positionPlan(item,valid,technical,chart) {
+  const d = chart ? technicalFrame(chart.daily) : {}, color = technical[0];
+  const num = n => String(Math.round((n+Number.EPSILON)*100)/100);
+  const decision = valid ? item?.decision || "" : "";
+  const buy = item?.is_etf ? "依原定的定期定額，不因燈號加減碼。"
+    : !valid || !item?.fundamental_assessment ? "沒有當日正式評估，不列為買進候選。"
+    : decision === "可分批研究" ? (color==="red" ? "正式判定為可分批研究，但技術面轉弱：先等，不急著進場。"
+      : color==="gray" ? "正式判定為可分批研究，行情資料不足，先不動手。" : "正式判定為可分批研究：可開始研究，分批而不是一次買。")
+    : `正式判定為「${decision || "—"}」，不列為買進候選。`;
+  const hold = item?.is_etf ? "看目標配置比重，短線燈號僅供參考。"
+    : color==="red" ? "先不加碼，回頭檢查當初買進的理由；是否減碼看「我的持股」的建議。"
+    : color==="gray" ? "行情資料不足，先看「我的持股」的建議。"
+    : d.ready && d.c < d.m ? `還在月線 ${num(d.m)} 之下，站回前先不加碼；是否減碼看「我的持股」的建議。`
+    : "技術面沒有結構性跌破；是否加減碼看「我的持股」的建議。";
+  const levels = [], c = d.c;
+  const add = (label,value) => { if (Number.isFinite(value) && value>0) levels.push([label,value]); };
+  if (d.ready) {
+    add("月線（20日均）",d.m); add("前20日低點",d.floor);
+    if (d.support) add(`${d.support.date} 向上缺口下緣`,d.support.lo);
+  }
+  const below = levels.filter(([,v])=>v<=c).sort((a,b)=>b[1]-a[1]);
+  const watch = !d.ready ? "" : below.length ? `往下先看：${below.map(([k,v])=>`${k} ${num(v)}`).join("、")}${c<d.m ? `；往上先看：站回月線 ${num(d.m)}` : ""}`
+    : `已低於月線與前低；站回月線 ${num(d.m)} 前視為偏弱`;
+  return {buy,hold,watch};
 }
 
 function evaluationDecisionKind(cur) {
@@ -203,10 +238,13 @@ function chipLight(symbol,ctx,day) {
   const base=`${market?.date||"—"} 外資 ${num(net)}、投信 ${num(fund)} 張`;
   const enough=end && end<=day && r?.flow_days>=5 && [r.foreign5,r.trust5].every(Number.isFinite);
   const tail=enough?`。截至 ${end} 近5期占股本：外資 ${r.foreign5}%，投信 ${r.trust5}%`:"";
-  if (!day || market?.date!==day || ![net,fund].every(Number.isFinite))
-    return ["gray",base+"，尚無同日完整資料"+tail];
+  // 法人買賣超盤後才公布：盤中沿用最近一次並標明日期；超過四天（跨週末）沒更新才視為缺資料。
+  const age=day && market?.date ? (Date.parse(day)-Date.parse(market.date))/864e5 : NaN;
+  // K 線來源偶爾落後法人資料一兩天（實例 0050），法人資料本身仍有效。
+  if (!(Math.abs(age)<=4) || ![net,fund].every(Number.isFinite))
+    return ["gray",base+"，沒有近期可用資料"+tail];
   const label=net>0 && fund>0?"同買":net<0 && fund<0?"同賣":"分歧或持平";
-  return [label==="同買"?"green":label==="同賣"?"red":"yellow",label+" · "+base+tail];
+  return [label==="同買"?"green":label==="同賣"?"red":"yellow",label+" · "+base+(age>0?"（最近一次公布，非今日）":"")+tail];
 }
 
 function priceEvents(chart,today,upper,lower) {
@@ -218,4 +256,4 @@ function priceEvents(chart,today,upper,lower) {
   return events;
 }
 
-if (typeof module !== "undefined") module.exports = {chipLight,priceEvents,technicalAlert,technicalFrame,openGaps,stockLights,signalUniverse,signalColors};
+if (typeof module !== "undefined") module.exports = {chipLight,positionPlan,priceEvents,technicalAlert,technicalFrame,openGaps,stockLights,signalUniverse,signalColors};
