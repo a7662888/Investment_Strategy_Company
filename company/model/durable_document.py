@@ -38,10 +38,14 @@ def _remote_get(remote_path: str, config: tuple[str, str, str]) -> tuple[dict | 
             sha = payload.get("sha")
             if not sha:
                 return None, None, "remote_read_missing_sha"
-            blob_url = payload.get("git_url") or f"https://api.github.com/repos/{repo}/git/blobs/{sha}"
+            blob_url = f"https://api.github.com/repos/{repo}/git/blobs/{sha}"
             blob_req = urllib.request.Request(blob_url, headers=headers)
-            with urllib.request.urlopen(blob_req, timeout=60) as response:
-                blob = json.loads(response.read().decode("utf-8"))
+            try:
+                with urllib.request.urlopen(blob_req, timeout=60) as response:
+                    blob = json.loads(response.read().decode("utf-8"))
+            except urllib.error.HTTPError as exc:
+                # Even a 404 here is a failed read of an existing file.
+                return None, sha, f"remote_blob_http_{exc.code}"
             if blob.get("encoding") != "base64" or not blob.get("content"):
                 return None, sha, "remote_blob_content_unavailable"
             content = blob["content"]

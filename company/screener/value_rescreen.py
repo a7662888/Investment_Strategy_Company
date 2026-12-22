@@ -237,26 +237,26 @@ def _yahoo_history(symbol: str, days: int = 400) -> list[dict]:
     if rows and rows[-1]["date"] == today and taipei_now.hour < 14:
         rows.pop()
 
-    # After 14:00, accept today's bar only when the exchange has published the close.
-    # If Yahoo is late, append the official close; if Yahoo is provisional, replace it.
-    if taipei_now.hour >= 14:
-        official = _official_closes().get(symbol)
-        if official:
-            official_date = official["date"]
-            if rows and rows[-1]["date"] == today and official_date < today:
-                rows.pop()
-            if not rows or official_date > rows[-1]["date"]:
-                ratio = (rows[-1]["adj_close"] / rows[-1]["close"]) if rows and rows[-1]["close"] else 1.0
-                rows.append({
-                    "date": official_date, "close": official["close"],
-                    "adj_close": official["close"] * ratio, "source": official["source"],
-                })
-            elif official_date == rows[-1]["date"]:
-                ratio = rows[-1]["adj_close"] / rows[-1]["close"] if rows[-1]["close"] else 1.0
-                rows[-1].update(
-                    close=official["close"], adj_close=official["close"] * ratio,
-                    source=official["source"],
-                )
+    # A prior session is final even when a weekend rescreen runs before
+    # 14:00. Never use a same-day provisional or future official snapshot.
+    official = _official_closes().get(symbol)
+    if official and (official["date"] < today or
+                     (official["date"] == today and taipei_now.hour >= 14)):
+        official_date = official["date"]
+        if rows and rows[-1]["date"] == today and official_date < today:
+            rows.pop()
+        if not rows or official_date > rows[-1]["date"]:
+            ratio = (rows[-1]["adj_close"] / rows[-1]["close"]) if rows and rows[-1]["close"] else 1.0
+            rows.append({
+                "date": official_date, "close": official["close"],
+                "adj_close": official["close"] * ratio, "source": official["source"],
+            })
+        elif official_date == rows[-1]["date"]:
+            ratio = rows[-1]["adj_close"] / rows[-1]["close"] if rows[-1]["close"] else 1.0
+            rows[-1].update(
+                close=official["close"], adj_close=official["close"] * ratio,
+                source=official["source"],
+            )
     return rows
 
 

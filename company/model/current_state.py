@@ -14,6 +14,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from company.model import durable_document
+
 ROOT = Path(__file__).resolve().parents[2]
 LOCAL_PATH = ROOT / "data" / "current_value_state.json"
 REMOTE_PATH = os.environ.get("VALUE_STATE_PATH", "value/current_state.json")
@@ -27,24 +29,8 @@ def _remote_config() -> tuple[str, str, str] | None:
 
 
 def _remote_get(config: tuple[str, str, str]) -> tuple[dict | None, str | None, str | None]:
-    token, repo, branch = config
-    encoded = "/".join(urllib.parse.quote(part, safe="") for part in REMOTE_PATH.split("/"))
-    url = f"https://api.github.com/repos/{repo}/contents/{encoded}?ref={urllib.parse.quote(branch)}"
-    req = urllib.request.Request(url, headers={
-        "Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
-        "User-Agent": "investment-value-current-state",
-    })
-    try:
-        with urllib.request.urlopen(req, timeout=30) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-        raw = base64.b64decode((payload.get("content") or "").replace("\n", ""))
-        return json.loads(raw.decode("utf-8")), payload.get("sha"), None
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            return None, None, None
-        return None, None, f"remote_read_http_{exc.code}"
-    except Exception as exc:
-        return None, None, f"remote_read_{type(exc).__name__}"
+    # Contents API omits inline data for snapshots over 1 MiB.
+    return durable_document._remote_get(REMOTE_PATH, config)
 
 
 def load_current_state(prefer_remote: bool = True) -> tuple[dict | None, dict]:
@@ -74,15 +60,18 @@ def save_current_state(doc: dict) -> dict:
     if not config:
         return result
     token, repo, branch = config
-    _, sha, read_error = _remote_get(config)
+    remote, sha, read_error = _remote_get(config)
     if read_error:
         result["remote_error"] = read_error
+        return result
+    if (remote or {}).get("as_of", "") and ((doc.get("as_of") or "") < remote["as_of"]):
+        result["remote_error"] = "remote_date_regression"
         return result
     encoded = "/".join(urllib.parse.quote(part, safe="") for part in REMOTE_PATH.split("/"))
     url = f"https://api.github.com/repos/{repo}/contents/{encoded}"
     payload = {
         "message": "chore(value): update daily current state",
-        "content": base64.b64encode(json.dumps(doc, ensure_ascii=False, indent=2).encode("utf-8")).decode("ascii"),
+        "content": base64.b64encode(json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).decode("ascii"),
         "branch": branch,
     }
     if sha:
