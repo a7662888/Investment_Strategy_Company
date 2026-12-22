@@ -177,10 +177,11 @@ jobs:
 
       - name: Update outcomes after fresh decisions
         env:
+          REQUIRE_DURABLE_LEDGER: "1"
           GITHUB_DATA_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
           GITHUB_DATA_REPO: a7662888/investment-strategy-data
           GITHUB_DATA_BRANCH: main
-        run: python run_ledger_outcomes.py
+        run: python run_ledger_outcomes.py --reuse-current
 
       - name: Send fresh, auditable daily digest
         env:

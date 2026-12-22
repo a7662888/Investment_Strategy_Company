@@ -400,7 +400,11 @@ def already_sent_today(today: str) -> dict | None:
     行程內旗標互相看不到，只有寫進 data repo 才擋得住重複寄信。"""
     from company.model.durable_document import load_document
 
-    document, _ = load_document(EMAIL_LOG_LOCAL, EMAIL_LOG_REMOTE)
+    document, storage = load_document(EMAIL_LOG_LOCAL, EMAIL_LOG_REMOTE)
+    if os.environ.get("GITHUB_DATA_REPO") and not storage.get("durable"):
+        raise RuntimeError("cannot verify owner email log")
+    if (document or {}).get("pending_date") == today:
+        raise RuntimeError("prior send outcome uncertain; check Sent before any retry")
     if document and document.get("last_sent_date") == today:
         return document
     return None
@@ -447,9 +451,19 @@ def main():
     msg.attach(MIMEText(html, "html", "utf-8"))
     with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context(), timeout=30) as s:
         s.login(addr, pw)
+        if os.environ.get("GITHUB_DATA_REPO"):
+            # The workflow concurrency group serializes all senders.
+            if already_sent_today(today) and not force:
+                return 0
+            intent = save_document({"schema_version": 1, "pending_date": today, "audit_id": audit_id},
+                                   EMAIL_LOG_LOCAL, EMAIL_LOG_REMOTE, f"chore(email): sending {today}")
+            if not intent.get("durable"):
+                raise RuntimeError("send checkpoint unavailable")
         s.sendmail(addr, [addr], msg.as_string())
-    # 只有真的寄出去才記錄，否則寄信失敗會把當天鎖死、再也補寄不了。
+    # Uncertain SMTP outcomes require a Sent check before any recovery.
     log_storage = record_email_sent(today, audit_id)
+    if os.environ.get("GITHUB_DATA_REPO") and not log_storage.get("durable"):
+        raise RuntimeError("mail accepted but receipt write failed; do not resend")
     print(json.dumps({"status": "sent", "position_count": len(positions), "audit_id": audit_id,
                       "audit_storage": audit_storage, "market_as_of": market_as_of,
                       "email_log": log_storage}, ensure_ascii=False))

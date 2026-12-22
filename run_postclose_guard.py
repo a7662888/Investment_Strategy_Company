@@ -12,6 +12,20 @@ import os
 from datetime import datetime, timedelta, timezone
 
 
+def delivery_complete(expected, now):
+    # Only the same-day cloud backup should catch a partially finished email pipeline.
+    if expected != now.date().isoformat() or not os.environ.get("GITHUB_DATA_REPO"):
+        return True
+    from pathlib import Path
+    from company.model.durable_document import load_document
+    log, meta = load_document(Path("data/email_log.json"), os.environ.get("EMAIL_LOG_PATH", "value/email_log.json"))
+    if not meta.get("durable"):
+        raise RuntimeError("cannot verify owner email log")
+    if (log or {}).get("pending_date") == expected:
+        raise RuntimeError("owner email outcome uncertain; reconcile before retrying")
+    return (log or {}).get("last_sent_date") == expected
+
+
 def main() -> int:
     from company.model.current_state import load_current_state
     from company.model.daily_history import latest_completed_market_date
@@ -21,7 +35,7 @@ def main() -> int:
     expected = latest_completed_market_date(now)
     state, _ = load_current_state()
     done = (state or {}).get("as_of")
-    skip = event == "schedule" and bool(done) and done >= expected
+    skip = event == "schedule" and bool(done) and done >= expected and delivery_complete(expected, now)
     print(json.dumps({"event": event, "expected": expected, "state_as_of": done, "skip": skip}))
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
