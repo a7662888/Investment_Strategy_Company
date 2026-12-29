@@ -186,3 +186,16 @@ def test_index_rows_append_only_newer_live_bar(monkeypatch):
     assert len(out) == 61 and out[-1]["volume"] is None and out[-2]["volume"] == 5
     def boom(): raise OSError
     assert len(fh.index_rows(boom)) == 60
+
+
+def test_batch_retries_only_failed_symbols(monkeypatch):
+    from company.screener import value_rescreen as vr
+    calls = []
+    def fake(sym, f, sector=None):
+        calls.append(sym)
+        return {"symbol": sym, "error": "no_price"} if sym == "2408.TW" and calls.count(sym) < 3 else {"symbol": sym, "price": 1}
+    monkeypatch.setattr(vr, "evaluate", fake); monkeypatch.setattr(vr.time, "sleep", lambda s: None)
+    out = vr.rescreen_all(["1101.TW", "2408.TW"], {}, {}, retry_waits=(1, 1))
+    assert [r.get("price") for r in out] == [1, 1] and calls == ["1101.TW", "2408.TW", "2408.TW", "2408.TW"]
+    calls.clear()
+    assert vr.rescreen_all(["2408.TW"], {}, {})[0]["error"] and len(calls) == 1

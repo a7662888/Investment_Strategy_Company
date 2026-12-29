@@ -821,7 +821,11 @@ def pool_sectors() -> dict[str, str]:
 
 
 def rescreen_all(symbols: list[str], fundamentals: dict | None = None,
-                 sectors: dict[str, str] | None = None) -> list[dict]:
+                 sectors: dict[str, str] | None = None, retry_waits: tuple[float, ...] = ()) -> list[dict]:
+    """retry_waits：批次用。行情偶發失敗的標的，每等一段時間就只重試那幾檔。
+
+    實例 2026-12-29：209 檔中僅 2408 一時抓不到股價，每日紀錄整天拒存、寄信被跳過。
+    """
     fundamentals = fundamentals if fundamentals is not None else (
         json.load(open(FUNDAMENTALS, encoding="utf-8")) if FUNDAMENTALS.exists() else {}
     )
@@ -837,4 +841,15 @@ def rescreen_all(symbols: list[str], fundamentals: dict | None = None,
                                     sectors.get(sym.replace(".TWO", "").replace(".TW", ""))))
         except Exception as exc:  # 單檔失敗不得中斷整批
             results.append({"symbol": sym, "error": f"{type(exc).__name__}: {exc}"})
+    for wait in retry_waits:
+        failed = [i for i, r in enumerate(results) if r.get("error")]
+        if not failed:
+            break
+        time.sleep(wait)
+        for i in failed:
+            sym = symbols[i]
+            try:
+                results[i] = evaluate(sym, fundamentals, sectors.get(sym.split(".")[0]))
+            except Exception as exc:  # noqa: BLE001
+                results[i] = {"symbol": sym, "error": f"{type(exc).__name__}: {exc}"}
     return results
