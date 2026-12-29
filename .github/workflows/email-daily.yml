@@ -98,7 +98,10 @@ jobs:
           GITHUB_DATA_REPO: a7662888/investment-strategy-data
           GITHUB_DATA_BRANCH: main
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
-        run: python run_daily_value_state.py
+        run: |
+          rc=0; python run_daily_value_state.py || rc=$?
+          if [ "$rc" -eq 3 ]; then echo "::warning::今日判定已保存，但每日紀錄未保存（見上方 history.error）"; rc=0; fi
+          exit "$rc"
 
       # ETF 規模／資金流／折溢價（證交所 MIS）＋同日成交值與價差（永豐快照）→
       # 研究候選與停扣檢查。失敗不得擋住每日 Email。

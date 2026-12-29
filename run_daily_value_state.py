@@ -18,6 +18,9 @@ ROOT = Path(__file__).resolve().parent
 TAIPEI = ZoneInfo("Asia/Taipei")
 
 
+HISTORY_ONLY_FAILURE = 3
+
+
 def main() -> int:
     seed = json.loads((ROOT / "data" / "value_fundamentals.json").read_text(encoding="utf-8"))
     pool = json.loads((ROOT / "model_artifacts" / "active_pool.json").read_text(encoding="utf-8"))
@@ -37,7 +40,7 @@ def main() -> int:
         if isinstance(item, dict) and item.get("is_etf")
     ]
     symbols = list(dict.fromkeys([row["symbol"] for row in pool.get("stocks", [])] + etf_symbols))
-    results = rescreen_all(symbols, fundamentals=fundamentals)
+    results = rescreen_all(symbols, fundamentals=fundamentals, retry_waits=(10, 45))
     state = build_daily_state(results, pool_codes, int(pool.get("n") or len(pool_codes)))
     official_as_of = latest_official_close_date(symbols)
     expected, complete, basis = confirm_market_close(state.get("as_of"), official_as_of,
@@ -83,7 +86,11 @@ def main() -> int:
         "fundamentals": state["fundamentals"],
         "history": history,
     }, ensure_ascii=False, indent=2))
-    return 0 if state_ok and fundamentals_ok and history.get("ok") else 1
+    if not (state_ok and fundamentals_ok):
+        return 1
+    # 3＝今日判定已存好，只有「每日紀錄」因個別標的缺價等原因沒存。流程照走並留下警告，
+    # 不讓一檔缺價擋掉寄信與後面所有步驟。
+    return 0 if history.get("ok") else HISTORY_ONLY_FAILURE
 
 
 if __name__ == "__main__":
