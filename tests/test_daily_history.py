@@ -303,7 +303,8 @@ class DailyHistoryPipelineTests(unittest.TestCase):
                  patch.object(runner, "save_current_state", return_value=current_saved), \
                  patch.object(runner, "record_daily_history", return_value={"ok": False, "error": "test"}) as record, \
                  patch("builtins.print"):
-                self.assertEqual(runner.main(), 1)
+                # 只有每日紀錄沒存＝3（警告後繼續）；判定保存失敗＝1（中止）
+                self.assertEqual(runner.main(), 3 if expected_calls else 1)
                 self.assertEqual(record.call_count, expected_calls)
 
 
