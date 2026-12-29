@@ -28,12 +28,12 @@ def test_only_completed_sessions_count_as_missing():
 
 def test_fill_inserts_hole_without_replacing_existing(monkeypatch):
     monkeypatch.setattr("company.data.market_calendar.is_trading_day", weekday)
-    monkeypatch.setattr(o, "_month", lambda code, month: o.parse_stock_day(PAYLOAD))
+    monkeypatch.setattr(o, "_month", lambda code, month, otc=False: o.parse_stock_day(PAYLOAD))
     out = o.fill_recent("0050.TW", ROWS, NOW)
     assert [r["date"] for r in out][-3:] == ["2026-12-18", "2026-12-21", "2026-12-22"]
     assert out[-1]["close"] == 13 and out[-3]["close"] == 11
-    assert o.fill_recent("3105.TWO", ROWS, NOW) is ROWS
-    monkeypatch.setattr(o, "_month", lambda code, month: [])
+    assert o.fill_recent("^TWII", ROWS, NOW) is ROWS
+    monkeypatch.setattr(o, "_month", lambda code, month, otc=False: [])
     assert o.fill_recent("0050.TW", ROWS, NOW) is ROWS
 
 

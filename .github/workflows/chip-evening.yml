@@ -1,0 +1,35 @@
+name: Evening institutional flows
+
+# 三大法人買賣超約台北 16 點後公布，14:10 的盤後批次抓不到當天。這裡傍晚補抓當日，
+# 只更新籌碼欄位；已是最新就直接結束。GitHub 排程常延遲，所以排三次，重複執行是安全的。
+on:
+  schedule:
+    - cron: "25 8 * * 1-5"    # 台北 16:25
+    - cron: "40 9 * * 1-5"    # 台北 17:40
+    - cron: "10 12 * * 1-5"   # 台北 20:10
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+concurrency:
+  group: chip-evening
+  cancel-in-progress: false
+
+jobs:
+  flows:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Update today's institutional flows
+        env:
+          GITHUB_DATA_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
+          GITHUB_DATA_REPO: a7662888/investment-strategy-data
+          GITHUB_DATA_BRANCH: main
+        run: python run_chip_flow.py --flows-only

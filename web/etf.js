@@ -51,6 +51,47 @@
     if (data.error && !data.rows && !data.status) throw new Error('資料暫時無法取得');
     return data;
   }
+  // 體檢表：與 0050 同期間比較，依角色分組；不依報酬排名。
+  let checkup = null;
+  function showCheckup() {
+    const box = $('checkupTable'), key = $('checkupPeriod').value;
+    box.replaceChildren();
+    if (!checkup) return;
+    const groups = new Map();
+    checkup.rows.forEach((r) => { if (!groups.has(r.category)) groups.set(r.category, []); groups.get(r.category).push(r); });
+    const order = ['核心市值', '股息策略', '產業主題', '全球與海外股票', '長天期公債', '投資級債'];
+    const names = [...groups.keys()].sort((a, b) => (order.indexOf(a) + 99) % 99 - (order.indexOf(b) + 99) % 99);
+    names.forEach((name) => {
+      const wrap = node('div', null, 'checkup-group');
+      wrap.appendChild(node('h3', name));
+      groups.get(name).sort((a, b) => (b.aum_billion_twd || 0) - (a.aum_billion_twd || 0)).forEach((r) => {
+        const p = r.periods[key], card = node('article', null, 'checkup-card');
+        const head = node('div', null, 'checkup-head');
+        append(head, node('strong', `${r.code} ${r.name}`), node('span', `規模 ${finite(r.aum_billion_twd) ? Math.round(r.aum_billion_twd).toLocaleString('zh-TW') : 'NA'} 億 · 折溢價 ${signed(r.premium_pct, '%')}`));
+        card.appendChild(head);
+        if (p) {
+          const grid = node('div', null, 'checkup-grid');
+          append(grid, metric('含息年化', `${fmt(p.annual_pct, 1)}%`), metric('0050 同期', `${fmt(p.bench_annual_pct, 1)}%`),
+            metric('最深跌幅', `${fmt(p.drawdown_pct, 1)}%`), metric('和 0050 連動', finite(p.corr) ? fmt(p.corr, 2) : 'NA'),
+            metric('每月定額，投入 1 元變成', `${fmt(p.dca, 2)} 元`));
+          card.appendChild(grid);
+        } else card.appendChild(node('p', '上市時間不足或資料有斷點，這個期間不比較。', 'fineprint'));
+        card.appendChild(node('p', r.role, 'checkup-role'));
+        wrap.appendChild(card);
+      });
+      box.appendChild(wrap);
+    });
+  }
+  async function loadCheckup() {
+    try {
+      checkup = await getJSON('/api/etf/scorecard');
+      $('checkupStatus').textContent = `資料到 ${datumDate(checkup.as_of)}，共 ${checkup.rows.length} 檔研究候選${checkup.missing?.length ? `；${checkup.missing.length} 檔取不到價格` : ''}。各組依規模排列，不是推薦順序。`;
+      $('checkupNote').textContent = `${checkup.method}${checkup.disclaimer}`;
+      showCheckup();
+    } catch { $('checkupStatus').textContent = '體檢表尚未產生或暫時讀不到，每日盤後會更新。'; }
+  }
+  $('checkupPeriod').addEventListener('change', showCheckup);
+  loadCheckup();
   // 價值大腦頁讀到持股後會寫入代號與股數；讀不到就不標註。
   function heldCodes() {
     try {

@@ -51,6 +51,49 @@ def recent_trading_days(end: str, count: int) -> list[str]:
     return sorted(days)
 
 
+def flows_only() -> int:
+    """傍晚補當日法人：證交所約 16 點後才公布，14:10 的盤後批次一定抓不到當天。
+
+    只抓缺的交易日、只更新籌碼欄位；價格、營收、集保沿用盤後那份。當天尚未公布就安靜結束。
+    """
+    from company.model.daily_jobs import latest_completed_session
+
+    end = latest_completed_session(datetime.now(TAIPEI))
+    history, hmeta = load_document(HISTORY_LOCAL, HISTORY_REMOTE)
+    report, rmeta = load_document(REPORT_LOCAL, REPORT_REMOTE)
+    if not end or not history or not report:
+        print(json.dumps({"skipped": "no base report"}))
+        return 0
+    if os.environ.get("GITHUB_DATA_REPO") and not (hmeta.get("durable") and rmeta.get("durable")):
+        print(json.dumps({"error": "base documents not durable"}))
+        return 1
+    if (report.get("flow_window") or {}).get("to") == end:
+        print(json.dumps({"skipped": "already current", "as_of": end}))
+        return 0
+    codes = [r["code"] for r in report["rows"]]
+    window = recent_trading_days(end, WINDOW)
+    fetched = []
+    for day in cf.missing_days(history, window)[-MAX_BACKFILL:]:
+        flows = src.fetch_institutional(day)
+        if flows:
+            cf.merge_day(history, day, flows, codes)
+            fetched.append(day)
+        time.sleep(2.5)
+    if end not in fetched:
+        print(json.dumps({"skipped": "today's institutional data not published yet", "session": end}))
+        return 0
+    for row in report["rows"]:
+        row.update(cf.flow_metrics(history, row["code"], (history.get("shares") or {}).get(row["code"]), window))
+    have = [d for d in window if d in (history.get("days") or {})]
+    now = datetime.now(TAIPEI).isoformat()
+    report["flow_window"] = {"from": have[0], "to": have[-1], "days": len(have)}
+    report["flows_updated_at"] = history["updated_at"] = now
+    saved = [save_document(history, HISTORY_LOCAL, HISTORY_REMOTE, f"chore(market): chip history {end}"),
+             save_document(report, REPORT_LOCAL, REPORT_REMOTE, f"chore(market): chip report {end}")]
+    print(json.dumps({"flows": end, "codes": len(codes), "durable": all(s.get("durable") for s in saved)}))
+    return 0 if all(s.get("durable") or not s.get("remote_error") for s in saved) else 1
+
+
 def main() -> int:
     from company.data.market_calendar import is_trading_day
     from company.model.daily_jobs import latest_completed_session, session_unsettled
@@ -166,4 +209,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(flows_only() if "--flows-only" in sys.argv else main())

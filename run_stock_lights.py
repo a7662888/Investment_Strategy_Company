@@ -7,8 +7,6 @@ import hashlib
 import hmac
 import json
 import os
-import smtplib
-import ssl
 import subprocess
 import sys
 import tempfile
@@ -16,6 +14,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import quote
 
+from company.mailer import MailAuthError, connect
 from company.model.daily_jobs import is_trading_weekday, TAIPEI
 from company.model.durable_document import load_document, save_document
 from run_daily_email import api, resolve_positions
@@ -63,8 +62,7 @@ def notify(subject, body):
     msg["From"] = msg["To"] = address
     msg["Subject"] = subject
     msg.set_content(body)
-    with smtplib.SMTP_SSL("smtp.gmail.com",465,context=ssl.create_default_context(),timeout=30) as smtp:
-        smtp.login(address,password)
+    with connect(address,password,wait=10) as smtp:
         smtp.send_message(msg,from_addr=address,to_addrs=[address])
 
 
@@ -115,6 +113,10 @@ def main():
         context["chips"] = api("/api/chips")
     except Exception:
         context["chips"] = {}
+    try:
+        context["etf"] = api("/api/etf/screen")
+    except Exception:
+        context["etf"] = {}
     with ThreadPoolExecutor(max_workers=2) as pool:
         charts = dict(zip(universe,pool.map(chart,universe)))
     rows = render(dict(data,charts=charts,context=context))
@@ -154,5 +156,5 @@ if __name__=="__main__":
     try:
         main()
     except Exception as exc:
-        print("Scan incomplete:",type(exc).__name__,file=sys.stderr)
+        print("Scan incomplete:",str(exc) if isinstance(exc,MailAuthError) else type(exc).__name__,file=sys.stderr)
         sys.exit(1)

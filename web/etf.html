@@ -6,12 +6,12 @@
   <meta name="description" content="追蹤台股、海外與債券ETF受益人排行、基本資料及主動式ETF官方持股異動。">
   <title>ETF 研究室 · 一人投資策略公司</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/etf.css?v=20261217-risk2">
-  <script src="/etf.js?v=20261217-risk2" defer></script>
+  <link rel="stylesheet" href="/etf.css?v=20261229-checkup">
+  <script src="/etf.js?v=20261229-checkup" defer></script>
 </head>
 <body>
   <a class="skip" href="#rankings">跳至 ETF 排行</a>
-  <header class="site-header"><a class="brand" href="/">一人投資策略公司 <span>RESEARCH</span></a><nav aria-label="主要導覽"><a href="/">價值大腦</a><a href="#rankings">人氣排行</a><a href="#active">主動持股</a></nav></header>
+  <header class="site-header"><a class="brand" href="/">一人投資策略公司 <span>RESEARCH</span></a><nav aria-label="主要導覽"><a href="/">價值大腦</a><a href="#checkup">體檢表</a><a href="#rankings">人氣排行</a><a href="#active">主動持股</a></nav></header>
   <main>
     <section class="hero">
       <div><p class="eyebrow">ETF RESEARCH / 持續追蹤</p><h1>選擇 ETF，<br>先看懂它。</h1><p class="hero-copy">從受益人排行找到研究入口，從完整持股看清配置。台股、海外、債券與主動策略，各有一套需要核對的問題。</p><div class="hero-links"><a href="#compare" class="primary">比較轉倉成本 <span aria-hidden="true">↗</span></a><a href="#guides">依目的選 ETF →</a></div></div>
@@ -47,6 +47,22 @@
         <p class="fineprint">每個完整曆年獨立測試一次。假設前一年底以收盤價轉入並扣一次總成本，持有至年底與續抱比較，期末都不賣出。費用已反映在歷史價格，不再加計假設年節省。這是事後比較，未驗證擇時策略，不發買賣通知。</p>
       </div>
       <p class="fineprint">盤後數字不代表即時可成交價。未列入候選不代表應賣出。請另核對最新公開說明書、含息績效、追蹤誤差與風險。<a href="https://investoredu.twse.com.tw/pages/TWSE_InvestmentEntry2_6.aspx?ID=2">證交所 ETF 風險說明</a></p>
+    </section>
+
+    <section id="checkup" class="section">
+      <div class="section-heading"><div><p class="eyebrow">ETF / 體檢表</p><h2>這檔 ETF 在組合裡做什麼？</h2></div><label class="checkup-period">比較期間 <select id="checkupPeriod"><option value="1">近 1 年</option><option value="3" selected>近 3 年</option><option value="5">近 5 年</option></select></label></div>
+      <div class="how-to">
+        <p><strong>建議的看法：先定角色，再選便宜好買的，最後看重疊。</strong></p>
+        <ol>
+          <li><strong>核心</strong>：市值型選一檔就好。0050 與 006208 幾乎是同一個東西，兩檔都買不會更分散。</li>
+          <li><strong>要分散，看「連動」</strong>：0.9 以上等於加碼 0050；0.6 以下才有分散效果。</li>
+          <li><strong>要領息，看「含息年化」</strong>：配息會從淨值扣掉，要連股價一起算，也要看跌的時候有沒有比較抗跌。</li>
+          <li><strong>不追去年冠軍</strong>：2017–2025 年每半年檢查一次，買過去一年漲最多的前三分之一，次年平均 23.9%；漲最少的三分之一是 22.1%；直接抱 0050 是 27.3%。</li>
+        </ol>
+      </div>
+      <p id="checkupStatus" class="status" role="status">讀取中…</p>
+      <div id="checkupTable"></div>
+      <p id="checkupNote" class="fineprint"></p>
     </section>
 
     <section id="rankings" class="section">

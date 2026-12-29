@@ -12,7 +12,7 @@ function fixture() {
 }
 test("partial fill, full fill and touching candles",()=>{
   const s={date:[1,2,3],high:[11,15,14],low:[9,13,12]};
-  assert.deepEqual(openGaps(s).support,{up:true,date:2,lo:11,hi:12});
+  assert.deepEqual(openGaps(s).support,{up:true,date:2,from:1,lo:11,hi:12});
   s.low[2]=11;
   assert.equal(openGaps(s).filled.length,1);
   s.low[1]=11;
@@ -168,4 +168,49 @@ test("ETF adjusted history warns even if both feeds lag by the same day",()=>{
   require("node:vm").runInNewContext(src.slice(src.indexOf("function riskCaution"),src.indexOf("function showRisk")),env);
   assert.match(env.riskCaution(date,[date,date],"2026-12-16",2),/尚未追上/);
   assert.equal(env.riskCaution(date,[date,date],date,2),"");
+});
+const {etfLight,gapZones,gapText}=require("../web/technical");
+test("gap zones keep only visible open gaps and explain the bull side",()=>{
+  const s={date:["a","b","c","d"],high:[10,14,15,14.5],low:[9,12,13,13],close:[10,13,14,14]};
+  assert.deepEqual(gapZones(s).map(g=>[g.up,g.from,g.lo,g.hi]),[[true,1,10,12]]);
+  assert.match(gapText(s),/多方缺口未補：10–12（b）/);
+  s.low[3]=9.5; assert.deepEqual(gapZones(s),[]); assert.match(gapText(s),/沒有未補的多方缺口/);
+});
+test("ETF light uses fund health and never needs a pool row",()=>{
+  const scr={trade_date:date,latest:{"0050":[24123,0.08],"009":[8,0],"00X":[300,1.4]},stop_checks:[{code:"00Y",flags:["規模過小"]}]};
+  scr.latest["00Y"]=[60,0];
+  assert.deepEqual(["0050","009","00X","00Y","00Z"].map(c=>etfLight(c,scr)[0]),["green","red","yellow","red","gray"]);
+  const {s}=fixture(), chart={symbol:"0050.TW",daily:s,weekly:s,as_of:date};
+  const l=stockLights(undefined,state,chart,date,{etf:scr});
+  assert.equal(l.fundamental[0],"green"); assert.match(l.plan.buy,/定期定額/);
+});
+test("chip streak adds today when the evening table lags one day",()=>{
+  const ctx={TW:{date,shares:{1234:5000},trust:{1234:-1000}},chips:{flow_window:{to:"2026-12-14"},
+    rows:[{code:"1234",flow_days:19,foreign5:0.1,trust5:0.1,foreign_streak:2,trust_streak:3}]}};
+  assert.match(chipLight("1234.TW",ctx,date)[1],/外資連 3 日買超、投信連 1 日賣超/);
+  ctx.chips.flow_window.to=date;
+  assert.match(chipLight("1234.TW",ctx,date)[1],/外資連 2 日買超、投信連 3 日買超/);
+});
+const {flowBars,flowText,flowAmount}=require("../web/technical");
+test("flow bars align by date, sum weeks and accumulate from the first bar",()=>{
+  const rows=[{date:"2026-12-18",foreign:9},{date:"2026-12-21",foreign:1},{date:"2026-12-22",foreign:-3},{date:"2026-12-24",foreign:5},{date:"2026-12-29",foreign:2}];
+  const day={date:["2026-12-21","2026-12-22","2026-12-23","2026-12-24"]};
+  assert.deepEqual(flowBars(day,rows),{bars:[1,-3,null,5],total:[1,-2,-2,3]});
+  const week={date:["2026-12-18","2026-12-24","2026-12-29"]};
+  assert.deepEqual(flowBars(week,rows).bars,[9,3,2]);
+  assert.deepEqual(flowBars(day,[],"trust").bars,[null,null,null,null]);
+});
+test("flow text states direction, unit and divergence without predicting",()=>{
+  const rows=Array.from({length:25},()=>({foreign:-1e6,trust:2e6})), close=Array.from({length:30},(_,i)=>100+i);
+  const t=flowText(rows,"shares",close);
+  assert.match(t,/外資近 5 日合計賣超 1?5?,?.*張（0 日買、5 日賣）/); assert.match(t,/投信近 5 日合計買超 10,000 張/); assert.match(t,/上漲但外資是賣超/);
+  assert.equal(flowText(rows.slice(0,3),"shares",close),"");
+  assert.equal(flowAmount(-1.5e9,"twd"),"-15 億元");
+});
+const {lastBars}=require("../web/technical");
+test("short view keeps older gaps, drawn from the left edge",()=>{
+  const s={date:["a","b","c","d"],high:[10,14,15,14.5],low:[9,12,13,13],close:[10,13,14,14],bars:4};
+  const v=lastBars(s,2);
+  assert.deepEqual(v.date,["c","d"]); assert.deepEqual(v.gaps.map(g=>[g.from,g.lo,g.hi]),[[0,10,12]]);
+  assert.equal(lastBars(s,9).gaps[0].from,1);
 });

@@ -7,13 +7,14 @@
   STOCK_POSITIONS    JSON 陣列；或 sync:<私有同步密鑰> 以共用網頁持股
 每日候選由同一個雲端 workflow 先重算，再讀已部署網站 API；寄信輸入另存私有 audit 快照。
 """
-import json, os, smtplib, ssl, sys, urllib.request
+import json, os, sys, urllib.request
 from datetime import date, datetime
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from company.mailer import connect
 from company.model.durable_document import save_document
 from company.model.positions import load_positions, resolve_portfolio
 from company.data.broker_positions import load_broker_positions
@@ -449,8 +450,7 @@ def main():
     msg["From"] = addr
     msg["To"] = addr
     msg.attach(MIMEText(html, "html", "utf-8"))
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context(), timeout=30) as s:
-        s.login(addr, pw)
+    with connect(addr, pw) as s:
         if os.environ.get("GITHUB_DATA_REPO"):
             # The workflow concurrency group serializes all senders.
             if already_sent_today(today) and not force:

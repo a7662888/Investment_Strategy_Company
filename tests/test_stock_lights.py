@@ -15,7 +15,7 @@ def test_private_receipts_are_opaque_and_daily():
 def test_message_goes_only_to_owner(monkeypatch):
     from unittest.mock import MagicMock
     smtp = MagicMock()
-    monkeypatch.setattr(lights.smtplib,"SMTP_SSL",smtp)
+    monkeypatch.setattr(lights,"connect",smtp)
     monkeypatch.setenv("EMAIL_ADDRESS","owner@example.invalid")
     monkeypatch.setenv("SMTP_APP_PASSWORD","mock")
     lights.notify("test","test")
