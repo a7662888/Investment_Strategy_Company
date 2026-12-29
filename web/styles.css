@@ -716,3 +716,25 @@ input[type="range"] {
 .signal-scan .signal-controls label {max-width:100%}
 .signal-scan #watchOptions input[type=number] {width:9em}
 .signal-scan #signalStatus {font-size:14px}
+
+/* 趨勢與長線支撐 */
+.kline-trend { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; font-size: 13.5px; line-height: 1.65; }
+.kline-trend p { margin: 6px 0; overflow-wrap: anywhere; }
+.kline-trend .trend-title { font-size: 14.5px; color: #0f172a; }
+.kline-trend ul { list-style: none; margin: 6px 0; padding: 0; }
+.kline-trend li { display: grid; grid-template-columns: 5.6em 1fr; gap: 8px; padding: 4px 0; }
+.trend-up { color: #b3261e; } .trend-down { color: #137333; } .trend-flat { color: #475569; }
+.kline-levels { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.kline-levels th, .kline-levels td { padding: 5px 6px; border-top: 1px solid var(--line); text-align: right; }
+.kline-levels th:first-child, .kline-levels td:first-child { text-align: left; width: 48%; }
+.kline-levels small { margin-left: 6px; font-size: 11.5px; color: #64748b; }
+.kline-levels .lv-now td { white-space: nowrap; }
+.kline-levels .lv-now td { background: #fef9c3; font-weight: 700; }
+.kline-levels .lv-up td { color: #64748b; }
+.kline-tech-more > summary { cursor: pointer; padding: 5px 0; color: #1e3a8a; }
+.gap-key { display: inline-block; width: 12px; height: 9px; margin-right: 3px; }
+.gap-key.up { background: rgba(217,48,37,.28); } .gap-key.down { background: rgba(24,128,56,.22); }
+.kline-flow-tabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; line-height: 1.6; margin-top: 6px; }
+.kline-flow-tabs button { padding: 4px 12px; font-size: 13px; }
+.kline-flow-tabs button.active { background: #0e7490; color: #fff; border-color: #0e7490; }
+.kline-flow-tabs span { flex: 1 1 260px; color: #334155; }

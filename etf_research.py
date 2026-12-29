@@ -294,11 +294,12 @@ def category(row: dict) -> str:
         return '投資級債'
     if row.get('active'):
         return '主動股票'
-    if row.get('market') == 'global':
+    # 名稱明寫台灣、成分在國內的基金，資料源偶爾標成海外（實例 00888 永豐台灣ESG）。
+    if row.get('market') == 'global' and not any(s in name for s in ['台灣', '臺灣']):
         return '全球與海外股票'
     if any(s in name for s in ['股息', '高息', '優息', '填息']):
         return '股息策略'
-    if any(s in name for s in ['半導體', '科技', '電子', 'IC']):
+    if any(s in name for s in ['半導體', '科技', '電子', 'IC', '電動車', '綠能', '5G', '生技', '金融']):
         return '產業主題'
     return '核心市值'
 

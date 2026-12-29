@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+from . import trend_view
 from .kline_signals import (
     KD_PERIOD,
     MACD_SLOW,
@@ -24,6 +25,7 @@ from .kline_signals import (
 )
 
 MA_WINDOWS = (5, 20, 60)
+LONG_MA = (120, 240)  # 半年線、年線：只有日線需要，當長線關卡看
 DAILY_BARS = 120   # 約半年日線
 WEEKLY_BARS = 104  # 約兩年週線
 
@@ -49,7 +51,8 @@ def series(rows: list[dict], bars: int, *, weekly: bool = False) -> dict:
     if not data:
         return {"bars": 0}
     closes = [r["close"] for r in data]
-    mas = {n: rolling_mean(closes, n) for n in MA_WINDOWS}
+    windows = MA_WINDOWS if weekly else MA_WINDOWS + LONG_MA
+    mas = {n: rolling_mean(closes, n) for n in windows}
     kd = kd_series(data)
     dif, dea, hist = macd_series(closes)
     start = max(0, len(data) - bars)
@@ -57,7 +60,7 @@ def series(rows: list[dict], bars: int, *, weekly: bool = False) -> dict:
         "bars": len(data) - start,
         "date": [], "open": [], "high": [], "low": [], "close": [], "volume": [],
         "k": [], "d": [], "dif": [], "dea": [], "hist": [],
-        **{f"ma{n}": [] for n in MA_WINDOWS},
+        **{f"ma{n}": [] for n in windows},
     }
     for i in range(start, len(data)):
         row = data[i]
@@ -65,7 +68,7 @@ def series(rows: list[dict], bars: int, *, weekly: bool = False) -> dict:
         for key in ("open", "high", "low", "close"):
             out[key].append(_round(row[key]))
         out["volume"].append(None if row["volume"] is None else int(row["volume"]))
-        for n in MA_WINDOWS:
+        for n in windows:
             out[f"ma{n}"].append(_round(mas[n][i]))
         warm_kd = i + 1 >= KD_PERIOD
         out["k"].append(_round(kd[i][0], 2) if warm_kd else None)
@@ -102,6 +105,7 @@ def build_chart(raw_rows: list[dict], *, today: str | None = None,
         "last_bar_partial": bool(today and rows[-1]["date"] == today),
         "daily": daily,
         "weekly": weekly,
+        "trend": trend_view.build(rows),
         # 日週一致性：與卡片上「K 線」描述同一套規則，只作技術面參考。
         "agreement": agreement(daily.get("summary"), weekly.get("summary")),
     }

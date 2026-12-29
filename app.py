@@ -995,6 +995,16 @@ def kline_chart_payload(symbol: str, now: datetime | None = None) -> dict:
         raise ValueError("請輸入台股代號，例如 2330 或 2330.TW")
     candidates = [text] if "." in text else [f"{text}.TW", f"{text}.TWO"]
     taipei_now = (now or datetime.now(timezone.utc)).astimezone(timezone(timedelta(hours=8)))
+    if text == "TAIEX":
+        from company.data.flow_history import index_rows
+        from company.model.daily_jobs import is_trading_weekday
+        day = taipei_now.date()
+        rows = index_rows(lambda: fetch_history("^TWII", (day - timedelta(days=10)).isoformat(), (day + timedelta(days=1)).isoformat()))
+        if not rows:
+            raise ValueError("加權指數日線暫時讀不到")
+        open_now = is_trading_weekday(taipei_now) and taipei_now.time() < datetime.strptime("14:30", "%H:%M").time()
+        return {"symbol": "TAIEX", "name": "加權指數", "volume_unit": "twd", "trade_confirmed": True,
+                "source": "FinMind 加權指數日線；當日未公布前以 Yahoo 補", **build_chart(rows, today=day.isoformat() if open_now else None)}
     end_exclusive = (taipei_now.date() + timedelta(days=1)).isoformat()
     start = (taipei_now.date() - timedelta(days=365 * KLINE_CHART_YEARS)).isoformat()
     # 13:30 收盤，官方收盤價約 14:30 才穩定；之前今天那根視為盤中暫定。
@@ -3703,6 +3713,26 @@ def manual_refresh(job: str) -> tuple[dict, int]:
             "reason": "已觸發 GitHub Actions，約 2–10 分鐘完成"}, 202
 
 
+_digest_email_cache: dict = {"until": 0.0, "value": None}
+
+
+def digest_email_status(now: datetime | None = None) -> dict:
+    """每日摘要信最近一次寄出的日期（不含收件人）。寄信壞掉時信箱收不到通知，只能靠網站提醒。"""
+    from company.model.daily_jobs import latest_completed_session
+    from company.model.durable_document import load_document
+
+    now = (now or datetime.now(timezone.utc)).astimezone(timezone(timedelta(hours=8)))
+    if time.monotonic() >= _digest_email_cache["until"]:
+        document, _ = load_document(PROJECT / "data" / "email_log.json", "value/email_log.json")
+        _digest_email_cache.update(until=time.monotonic() + 300, value=(document or {}).get("last_sent_date"))
+    last = _digest_email_cache["value"]
+    expected = latest_completed_session(now)
+    # 盤後流程約 14:10 開始、15 點前寄出；當天 15:30 前不算遲到。
+    grace = expected == now.date().isoformat() and (now.hour, now.minute) < (15, 30)
+    late = bool(last and expected and last < expected and not grace)
+    return {"last_sent_date": last, "expected_session": expected, "late": late}
+
+
 def daily_refresh_status(trigger: bool = True) -> dict:
     """回報兩個每日任務的狀態，並在該跑而今日尚未跑時觸發。
 
@@ -3879,6 +3909,12 @@ class Handler(SimpleHTTPRequestHandler):
                                            HTTPStatus.NOT_FOUND)
                         else:
                             self.send_json({**doc, "storage": storage})
+                    elif parsed.path == '/api/etf/scorecard':
+                        from company.model.durable_document import load_document
+                        doc, storage = load_document(PROJECT / "data" / "etf" / "scorecard_latest.json",
+                                                     "etf/scorecard_latest.json")
+                        self.send_json({**doc, "storage": storage} if doc else {"error": "ETF 體檢表尚未產生（每日盤後批次）"},
+                                       HTTPStatus.OK if doc else HTTPStatus.NOT_FOUND)
                     else:
                         self.send_json({'error': 'unknown ETF research endpoint'}, HTTPStatus.NOT_FOUND)
                 except ValueError as exc:
@@ -4103,7 +4139,12 @@ class Handler(SimpleHTTPRequestHandler):
                 # 前端每次載入呼叫一次；只在「該跑且今日尚未跑」時才真的觸發。
                 query = urllib.parse.parse_qs(parsed.query or "")
                 trigger = query.get("trigger", ["1"])[0] != "0"
-                self.send_json(daily_refresh_status(trigger=trigger))
+                status = daily_refresh_status(trigger=trigger)
+                try:
+                    status["digest_email"] = digest_email_status()
+                except Exception:  # noqa: BLE001 - 寄信狀態讀不到不影響更新面板
+                    status["digest_email"] = None
+                self.send_json(status)
                 return
             if parsed.path == "/api/premarket-brief":
                 document, storage = load_premarket_brief()
@@ -4172,6 +4213,13 @@ class Handler(SimpleHTTPRequestHandler):
                 from market_context import snapshot
                 self.send_json(snapshot())
                 return
+            if parsed.path == "/api/flow-history":
+                from company.data.flow_history import flows
+                try:
+                    self.send_json(flows(query.get("symbol", [""])[0]))
+                except ValueError as exc:
+                    self.send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
             if parsed.path == "/api/kline-chart":
                 # 個股 K 線圖：日線＋週線的 K 棒、均線、量、KD、MACD。只畫圖，不改判定、不進排序。
                 if not self._chart_slots.acquire(timeout=1):
@@ -4228,7 +4276,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json(universe)
                 return
             if parsed.path == "/api/news":
-                date = query.get("date", ["2026-05-28"])[0]
+                date = query.get("date", [datetime.now(timezone(timedelta(hours=8))).date().isoformat()])[0]
                 started = time.perf_counter()
                 try:
                     from company.data.news_rss import fetch_rss_news

@@ -50,6 +50,32 @@ def _subpool() -> list[str]:
     return [str(i.get("symbol", "")).split(".")[0] for i in (state or {}).get("etf_candidates") or []]
 
 
+def _scorecard(rows: list[dict], result: dict) -> dict:
+    """候選與子池的體檢表；公開還原價，每檔一次請求。失敗不影響篩選與停扣檢查。"""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from company.model.etf_scorecard import BENCH, build
+    from run_kline_backtest import fetch_history
+
+    by_code = {r["code"]: r for r in rows}
+    latest = result.get("latest") or {}
+    wanted = list(dict.fromkeys([BENCH, *_subpool(), *(c["code"] for c in result.get("candidates") or [])]))
+    picked = [{**by_code[c], "aum_billion_twd": (latest.get(c) or [None])[0],
+               "premium_pct": (latest.get(c) or [None, None])[1]} for c in wanted if c in by_code]
+
+    def prices(row):
+        try:
+            return row["code"], {x["date"]: x["adj_close"] for x in fetch_history(row["quote_symbol"], 6)
+                                 if x.get("adj_close")}
+        except Exception:  # noqa: BLE001 - 單檔失敗列入 missing
+            return row["code"], {}
+
+    with ThreadPoolExecutor(4) as pool:
+        doc = build(picked, dict(pool.map(prices, picked)))
+    return save_document(doc, ROOT / "data" / "etf" / "scorecard_latest.json", "etf/scorecard_latest.json",
+                         f"chore(etf): scorecard {doc['as_of']}")
+
+
 def main() -> int:
     from company.model.daily_jobs import session_unsettled
     if session_unsettled():
@@ -95,6 +121,11 @@ def main() -> int:
                                f"etf/screen/{trade_date}.json", f"chore(etf): screen {trade_date}"),
         "latest": save_document(result, *LATEST, f"chore(etf): latest screen {trade_date}"),
     }
+    try:
+        storage["scorecard"] = _scorecard(rows, result)
+    except Exception as exc:  # noqa: BLE001
+        storage["scorecard"] = {"durable": False}
+        errors["scorecard"] = type(exc).__name__
     print(json.dumps({
         "trade_date": trade_date, "candidates": len(result["candidates"]),
         "new_entries": result["new_entries"], "exits": result["exits"],

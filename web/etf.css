@@ -22,3 +22,8 @@
 #riskLab tr td:nth-child(3) .risk-bar {background:#476697}
 #compare #switchYears :is(th,td) {font-size:13px;padding:10px 3px}
 #compare h3 {color:var(--navy)}
+
+.how-to{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:18px 22px;font-size:14px;margin-bottom:14px}.how-to p{margin:0 0 8px}.how-to ol{margin:0;padding-left:1.4em}.how-to li{margin:6px 0}
+.checkup-period{font-size:13px}.checkup-group{margin-top:22px}.checkup-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+.checkup-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 14px;font-size:15px;color:var(--navy)}.checkup-head span{font-size:12px;color:var(--muted)}
+.checkup-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin:10px 0}.checkup-role{margin:0;font-size:13.5px;color:var(--ink)}
